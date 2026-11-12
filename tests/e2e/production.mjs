@@ -48,7 +48,7 @@ function run(command, args, options) {
 
 const summary = (evaluation) =>
   `${evaluation.pr.name} ${evaluation.status}\n${evaluation.checks
-    .map((check) => `       ${check.ok ? "ok  " : "FAIL"} ${check.detail}`)
+    .map((check) => `       ${check.ok ? "ok  " : check.blocking ? "FAIL" : "WARN"} ${check.detail}`)
     .join("\n")}`;
 
 async function step(name, body) {
