@@ -52,6 +52,7 @@ export const checks = [
           PATH: process.env.PATH,
           ACCESS_TEAM_URL: team,
           ACCESS_AUD: "litenod-aud",
+          ACCESS_CLIENT_ID: "client.access",
           ALLOWED_REPOS: "forkabl-e2e/*",
           GITHUB_API_URL: ctx.github.url,
           GITHUB_TOKEN: ctx.github.token,
@@ -110,6 +111,10 @@ export const checks = [
           [
             "a person, not a service token",
             jwt(access, { ...claims, sub: "user-id", email: "a@b.c" }),
+          ],
+          [
+            "another service token",
+            jwt(access, { ...claims, common_name: "other.access" }),
           ],
         ]) {
           assert.equal((await call(pull, { token })).status, 401, why);

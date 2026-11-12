@@ -3,13 +3,13 @@
 # runs as the user who invoked sudo, using that user's `gh` login.
 #
 #   sudo ACCESS_TEAM_URL=https://<team>.cloudflareaccess.com ACCESS_AUD=<aud> \
-#     ALLOWED_REPOS='owner/*' sh proxy/install.sh
+#     ACCESS_CLIENT_ID=<service token client id> ALLOWED_REPOS='owner/*' sh proxy/install.sh
 set -eu
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || fail 'Run with sudo.'
 user=${SUDO_USER:-}
 [ -n "$user" ] && [ "$user" != root ] || fail 'Run with sudo from your own account.'
-: "${ACCESS_TEAM_URL:?}" "${ACCESS_AUD:?}" "${ALLOWED_REPOS:?}"
+: "${ACCESS_TEAM_URL:?}" "${ACCESS_AUD:?}" "${ACCESS_CLIENT_ID:?}" "${ALLOWED_REPOS:?}"
 home=$(dscl . -read "/Users/$user" NFSHomeDirectory | awk '{print $2}')
 server=$(cd "$(dirname "$0")" && pwd)/server.mjs
 node=$(sudo -u "$user" -i command -v node) || fail 'node is not on your PATH.'
@@ -36,6 +36,7 @@ cat > "$plist" <<PLIST
     <key>PATH</key><string>$(xml "$(dirname "$gh")"):/usr/bin:/bin</string>
     <key>ACCESS_TEAM_URL</key><string>$(xml "$ACCESS_TEAM_URL")</string>
     <key>ACCESS_AUD</key><string>$(xml "$ACCESS_AUD")</string>
+    <key>ACCESS_CLIENT_ID</key><string>$(xml "$ACCESS_CLIENT_ID")</string>
     <key>ALLOWED_REPOS</key><string>$(xml "$ALLOWED_REPOS")</string>
   </dict>
   <key>RunAtLoad</key><true/>
