@@ -3,7 +3,9 @@
   "name": "litenod",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-07",
-  "rules": [{ "type": "Text", "globs": ["**/*.md", "**/*.sh"] }],
+  "rules": [
+    { "type": "Text", "globs": ["**/*.md", "**/*.sh"], "fallthrough": true }
+  ],
   "secrets": { "required": ["ADMIN_SECRET", "GITHUB_TOKEN"] },
   "vars": {
     "APPROVER_NAME": "Arham",

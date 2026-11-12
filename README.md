@@ -65,3 +65,5 @@ npm run e2e     # end-to-end checks against an isolated local Worker and a fake 
 ```
 
 Set `E2E_SCREENSHOTS=<dir>` to keep desktop and mobile screenshots from the browser check.
+
+To check a deployment against the real GitHub, set `LITENOD_URL`, `LITENOD_ADMIN_SECRET`, `LITENOD_E2E_LOGIN`, `LITENOD_E2E_OWN_PR` (opened by that login) and `LITENOD_E2E_OTHER_PR` (opened by someone else), then run `npm run e2e:production`. It creates a temporary link and revokes it at the end; it only requests an approval with `LITENOD_E2E_APPROVE=1`.
