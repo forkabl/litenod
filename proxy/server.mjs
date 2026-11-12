@@ -6,6 +6,7 @@
 // Configuration (environment):
 //   ACCESS_TEAM_URL   https://<team>.cloudflareaccess.com
 //   ACCESS_AUD        the Access application's audience tag
+//   ACCESS_CLIENT_ID  the Client ID of the one service token litenod uses
 //   ALLOWED_REPOS     comma-separated owner/repo patterns, e.g. ourzora/*,forkabl/litenod
 //   PORT              default 8788, always bound to 127.0.0.1
 //   GITHUB_API_URL    default https://api.github.com
@@ -29,6 +30,7 @@ function required(name) {
 
 const teamUrl = required("ACCESS_TEAM_URL").replace(/\/$/, "");
 const audience = required("ACCESS_AUD");
+const clientId = required("ACCESS_CLIENT_ID");
 const repoPatterns = required("ALLOWED_REPOS")
   .split(",")
   .map((pattern) => pattern.trim().toLowerCase())
@@ -80,7 +82,7 @@ async function signingKey(kid) {
 
 const decode = (part) => JSON.parse(Buffer.from(part, "base64url").toString());
 
-/** True for a valid Access token issued to a service token for this application. */
+/** True for a valid Access token issued to litenod's service token for this application. */
 async function authorized(token) {
   const parts = token?.split(".") ?? [];
   if (parts.length !== 3) return false;
@@ -110,8 +112,7 @@ async function authorized(token) {
       (claims.nbf === undefined || claims.nbf < now + 30) &&
       claims.type === "app" &&
       claims.sub === "" &&
-      typeof claims.common_name === "string" &&
-      claims.common_name !== ""
+      claims.common_name === clientId
     );
   } catch {
     return false;

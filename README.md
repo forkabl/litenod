@@ -43,7 +43,7 @@ Set `APPROVER_NAME`, and optionally `MAX_CHANGED_LINES` and `BLOCKED_PATHS` (com
 If your organization will not approve a token, litenod can reach GitHub through `proxy/server.mjs` on a machine where `gh` is logged in as you, such as an always-on Mac. The proxy forwards only the seven calls litenod makes (six reads and posting an approving review), only for repositories you allow, and only for requests carrying a valid Cloudflare Access service token. Your GitHub token never leaves that machine.
 
 1. Run a Cloudflare Tunnel on the machine, and create a self-hosted Access application for a hostname such as `gh.example.com`, with a single Service Auth policy for a service token.
-2. Install the proxy as a boot-time service: `sudo ACCESS_TEAM_URL=https://<team>.cloudflareaccess.com ACCESS_AUD=<aud tag> ALLOWED_REPOS='owner/*' sh proxy/install.sh`.
+2. Install the proxy as a boot-time service: `sudo ACCESS_TEAM_URL=https://<team>.cloudflareaccess.com ACCESS_AUD=<aud tag> ACCESS_CLIENT_ID=<service token client id> ALLOWED_REPOS='owner/*' sh proxy/install.sh`. It only accepts that one service token, even if the Access policy later admits others.
 3. Route the hostname on the tunnel to `http://localhost:8788`.
 4. In litenod, set `GITHUB_API_URL` to `https://gh.example.com`, set the `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` secrets, and delete `GITHUB_TOKEN`.
 
