@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { personSession } from "./auth";
 import { outcome } from "./console";
 import {
+  CI_QUESTION,
   CONFIDENCE,
   CONFIDENCE_REQUIRED,
   LIMITS,
@@ -61,9 +62,12 @@ const backButton = (key: string, label = "Back"): string =>
 
 function checkList(checks: Check[]): string {
   return `<ul class="checks">${checks
-    .map(
-      (check) =>
-        `<li class="${check.ok ? "passed" : "failed"}"><span class="mark" aria-label="${check.ok ? "Passed" : "Failed"}">${check.ok ? "✓" : "✗"}</span><span class="name">${escapeHtml(check.detail)}</span></li>`,
+    .map((check) =>
+      check.ok
+        ? `<li class="passed"><span class="mark" aria-label="Passed">✓</span><span class="name">${escapeHtml(check.detail)}</span></li>`
+        : check.blocking
+          ? `<li class="failed"><span class="mark" aria-label="Failed">✗</span><span class="name">${escapeHtml(check.detail)}</span></li>`
+          : `<li class="warning"><span class="mark" aria-label="Not green">!</span><span class="name">${escapeHtml(check.detail)}</span></li>`,
     )
     .join("")}</ul>`;
 }
@@ -76,14 +80,22 @@ function prHeading(pr: Evaluation["pr"]): string {
 }
 
 type Values = Partial<
-  Record<keyof typeof QUESTIONS | "confidence" | "pr_number", string>
+  Record<
+    keyof typeof QUESTIONS | "confidence" | "pr_number" | "ci_exception",
+    string
+  >
 >;
+
+/** The CI check's detail when CI is not fully green, which adds CI_QUESTION. */
+const ciDetail = (checks: Check[]): string | null =>
+  checks.find((check) => check.name === "ci" && !check.ok)?.detail ?? null;
 
 function questionnaire(
   key: string,
   ref: PullRef,
   sha: string,
   approver: string,
+  ci: string | null,
   values: Values = {},
 ): string {
   const pr = `${ref.owner}/${ref.repo}#${ref.number}`;
@@ -98,11 +110,14 @@ function questionnaire(
         `<div class="field"><label for="${name}">${QUESTIONS[name]}</label><textarea id="${name}" name="${name}" minlength="${LIMITS.answerMin}" maxlength="${LIMITS.answerMax}" aria-describedby="${name}-hint" required>${escapeHtml(values[name] ?? "")}</textarea><p class="hint" id="${name}-hint">${escapeHtml(hints[name])}</p></div>`,
     )
     .join("");
+  const ciField = ci
+    ? `<input type="hidden" name="ci_detail" value="${escapeHtml(ci)}"><div class="field"><label for="ci_exception">${CI_QUESTION}</label><textarea id="ci_exception" name="ci_exception" minlength="${LIMITS.answerMin}" maxlength="${LIMITS.answerMax}" aria-describedby="ci_exception-hint" required>${escapeHtml(values.ci_exception ?? "")}</textarea><p class="hint" id="ci_exception-hint">${escapeHtml(ci)} Say why that does not matter for this change.</p></div>`
+    : "";
   const choices = CONFIDENCE.map((label, index) => {
     const value = String(index + 1);
     return `<label><input type="radio" name="confidence" value="${value}"${values.confidence === value ? " checked" : ""} required>${label}</label>`;
   }).join("");
-  return `<form method="post" action="${home(key)}/approve"><input type="hidden" name="pr" value="${escapeHtml(pr)}"><input type="hidden" name="head_sha" value="${escapeHtml(sha)}">${fields}<fieldset><legend>How confident are you that this is safe to merge?</legend><div class="choices">${choices}</div><p class="hint note">Anything below ${CONFIDENCE[CONFIDENCE_REQUIRED - 1]?.toLowerCase()} is not approved.</p></fieldset><div class="field"><label for="pr_number">Type the pull request number to confirm</label><input id="pr_number" name="pr_number" inputmode="numeric" pattern="${ref.number}" autocomplete="off" value="${escapeHtml(values.pr_number ?? "")}" required></div><div class="actions"><button type="submit">Approve as ${escapeHtml(approver)}</button>${backButton(key, "Cancel")}</div></form>`;
+  return `<form method="post" action="${home(key)}/approve"><input type="hidden" name="pr" value="${escapeHtml(pr)}"><input type="hidden" name="head_sha" value="${escapeHtml(sha)}">${fields}${ciField}<fieldset><legend>How confident are you that this is safe to merge?</legend><div class="choices">${choices}</div><p class="hint note">Anything below ${CONFIDENCE[CONFIDENCE_REQUIRED - 1]?.toLowerCase()} is not approved.</p></fieldset><div class="field"><label for="pr_number">Type the pull request number to confirm</label><input id="pr_number" name="pr_number" inputmode="numeric" pattern="${ref.number}" autocomplete="off" value="${escapeHtml(values.pr_number ?? "")}" required></div><div class="actions"><button type="submit">Approve as ${escapeHtml(approver)}</button>${backButton(key, "Cancel")}</div></form>`;
 }
 
 personRoutes.use("/:key/*", async (c, next) => {
@@ -215,7 +230,11 @@ personRoutes.get("/:key/check", async (c) => {
   const again = `<a class="button" href="${home(key)}/check?pr=${encodeURIComponent(evaluation.pr.url)}">Check again</a>`;
   let next: string;
   if (evaluation.status === "ready" && evaluation.head_sha) {
-    next = `<section aria-labelledby="questions"><h2 id="questions">Questions</h2><p>All checks passed. Answer honestly: ${escapeHtml(approver)} reads these instead of the diff, and they are posted with the approval.</p>${questionnaire(key, parsed.value, evaluation.head_sha, approver)}</section>`;
+    const ci = ciDetail(evaluation.checks);
+    const intro = ci
+      ? "CI isn't fully green, but you can still ask for approval if you explain why it's safe."
+      : "All checks passed.";
+    next = `<section aria-labelledby="questions"><h2 id="questions">Questions</h2><p>${intro} Answer honestly: ${escapeHtml(approver)} reads these instead of the diff, and they are posted with the approval.</p>${questionnaire(key, parsed.value, evaluation.head_sha, approver, ci)}</section>`;
   } else if (evaluation.status === "already_approved") {
     next = `<p class="spaced">${escapeHtml(approver)} already approved this commit. Nothing else to do.</p><div class="actions">${evaluation.review_url ? `<a class="button" href="${escapeHtml(evaluation.review_url)}" rel="noreferrer">View review</a>` : ""}${backButton(key, "Done")}</div>`;
   } else {
@@ -242,6 +261,7 @@ personRoutes.post("/:key/approve", async (c) => {
     testing: field("testing"),
     confidence: field("confidence"),
     pr_number: field("pr_number"),
+    ci_exception: field("ci_exception"),
   };
   const pr = field("pr");
   const sha = field("head_sha");
@@ -264,12 +284,17 @@ personRoutes.post("/:key/approve", async (c) => {
     if (!(error instanceof LitenodError)) throw error;
     const ref = parsePull(pr);
     if (error.code === "INVALID" && ref.ok && /^[0-9a-f]{40}$/.test(sha)) {
+      // The hidden ci_detail only decides whether to show CI_QUESTION again;
+      // the server re-checks CI before approving.
+      const ci = error.extra.needs_ci_explanation
+        ? ciDetail((error.extra.checks as Check[] | undefined) ?? [])
+        : field("ci_detail") || null;
       return c.html(
         personPage(
           c.req.url,
           key,
           `${ref.value.owner}/${ref.value.repo}#${ref.value.number}`,
-          `<h1>${escapeHtml(`${ref.value.owner}/${ref.value.repo}#${ref.value.number}`)}</h1><p class="notice" role="alert">${escapeHtml(error.message)}</p>${questionnaire(key, ref.value, sha, approver, values)}`,
+          `<h1>${escapeHtml(`${ref.value.owner}/${ref.value.repo}#${ref.value.number}`)}</h1><p class="notice" role="alert">${escapeHtml(error.message)}</p>${questionnaire(key, ref.value, sha, approver, ci, values)}`,
         ),
         400,
       );

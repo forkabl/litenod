@@ -10,7 +10,7 @@ Approvals are posted with your GitHub token, so they appear as your own reviews.
 2. They open it, paste a pull request, and Litenod checks it on the server:
    - they opened it;
    - it is open and not a draft;
-   - CI passed on the head commit (every check run and commit status, none pending);
+   - CI on the head commit (every check run and commit status). CI that is failing, still running, or missing does not block, but then they must explain why it is safe anyway, and the approval lists which checks were not green;
    - optionally, it stays under a changed-lines limit and touches no protected paths.
 3. They answer what the change does, why it is safe without a full review, and how they tested it, confirm they are very confident, and type the pull request number.
 4. Litenod re-runs the checks and approves exactly the commit they checked. The answers are posted with the approval and kept in an audit log.
@@ -58,8 +58,8 @@ If your organization will not approve a token, litenod can reach GitHub through 
 The skill uses the same key as a Bearer token:
 
 - `GET /v1/me`: who the key belongs to and the questionnaire rules.
-- `POST /v1/checks` with `{"pr": "<url>"}`: runs the checks. `status` is `ready`, `failed` or `already_approved`.
-- `POST /v1/approvals` with `pr`, `head_sha`, `pr_number`, `what`, `why_safe`, `testing` and `confidence` (1-5, at least 4): approves `head_sha` if it is still the head and every check passes.
+- `POST /v1/checks` with `{"pr": "<url>"}`: runs the checks. `status` is `ready`, `failed` or `already_approved`; `needs_ci_explanation` is true when CI is not fully green.
+- `POST /v1/approvals` with `pr`, `head_sha`, `pr_number`, `what`, `why_safe`, `testing`, `confidence` (1-5, at least 4) and, when CI is not fully green, `ci_exception`: approves `head_sha` if it is still the head and every blocking check passes.
 
 Errors are RFC 9457 problem details with a `code`, and failed checks under `checks`.
 

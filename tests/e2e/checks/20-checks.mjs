@@ -13,6 +13,15 @@ function failedCheck(evaluation, name, detail) {
   assert.match(check.detail, detail);
 }
 
+/** CI that is not fully green does not block; it needs an explanation instead. */
+function ciNotGreen(evaluation, detail) {
+  assert.equal(evaluation.status, "ready", JSON.stringify(evaluation));
+  assert.equal(evaluation.needs_ci_explanation, true);
+  const check = evaluation.checks.find((c) => c.name === "ci");
+  assert.ok(check && !check.ok && !check.blocking, JSON.stringify(check));
+  assert.match(check.detail, detail);
+}
+
 export const checks = [
   {
     name: "checks: a green pull request is ready",
@@ -24,6 +33,7 @@ export const checks = [
       assert.equal(evaluation.head_sha, pr.pull.sha);
       assert.equal(evaluation.pr.title, pr.pull.title);
       assert.ok(evaluation.checks.every((c) => c.ok));
+      assert.equal(evaluation.needs_ci_explanation, false);
     },
   },
   {
@@ -57,23 +67,21 @@ export const checks = [
         ],
         statuses: [{ context: "deploy/preview", state: "success" }],
       });
-      failedCheck(
+      ciNotGreen(
         await evaluate(ctx, key, failing),
-        "ci",
         /Failed: test \(failure\)\. Still running: lint\./,
       );
       const pendingStatus = add();
       pendingStatus.setCi({
         statuses: [{ context: "ci/build", state: "pending" }],
       });
-      failedCheck(
+      ciNotGreen(
         await evaluate(ctx, key, pendingStatus),
-        "ci",
         /Still running: ci\/build/,
       );
       const none = add();
       none.setCi({});
-      failedCheck(await evaluate(ctx, key, none), "ci", /No CI checks/);
+      ciNotGreen(await evaluate(ctx, key, none), /No CI checks/);
 
       failedCheck(
         await evaluate(

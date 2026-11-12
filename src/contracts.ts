@@ -75,6 +75,7 @@ export interface Answers {
   why_safe: string;
   testing: string;
   confidence: number; // 1-5, see CONFIDENCE
+  ci_exception?: string; // only when CI was not fully green, see CI_QUESTION
 }
 
 /** One approval request, kept as an audit record whatever its outcome. */
@@ -99,6 +100,20 @@ export const QUESTIONS = {
   why_safe: "Why is it safe to merge without a full review?",
   testing: "How did you test it?",
 } as const;
+
+/** Asked only when CI is not fully green, which does not block approval on its own. */
+export const CI_QUESTION =
+  "CI isn't fully green. Why is it safe to approve anyway?";
+
+export function checkCiException(value: unknown): Result<string> {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text.length >= LIMITS.answerMin && text.length <= LIMITS.answerMax
+    ? ok(text)
+    : fail(
+        "INVALID",
+        `"${CI_QUESTION}" needs an answer of ${LIMITS.answerMin}-${LIMITS.answerMax} characters`,
+      );
+}
 
 export const CONFIDENCE = [
   "Not confident",

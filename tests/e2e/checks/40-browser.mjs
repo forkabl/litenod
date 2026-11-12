@@ -70,12 +70,18 @@ export const checks = [
         const pr = ctx.github.addPull(login, {
           title: "Retry webhook deliveries with backoff",
         });
+        pr.setCi({
+          runs: [
+            { name: "test", status: "completed", conclusion: "success" },
+            { name: "e2e", status: "in_progress", conclusion: null },
+          ],
+        });
         const person = await (await browser.newContext()).newPage();
         await person.goto(link);
         await screenshot(person, "person-home");
         await person.fill('input[name="pr"]', pr.url);
         await person.click('form[action$="/check"] button');
-        await person.waitForSelector("text=All checks passed");
+        await person.waitForSelector("text=CI isn't fully green");
         await screenshot(person, "person-ready");
 
         await person.fill(
@@ -89,6 +95,10 @@ export const checks = [
         await person.fill(
           "#testing",
           "Unit tests plus a manual run against a stub.",
+        );
+        await person.fill(
+          "#ci_exception",
+          "Only the slow e2e suite is still running; unit tests cover this path.",
         );
         await person.check('input[name="confidence"][value="4"]');
         await person.fill("#pr_number", String(pr.number));
