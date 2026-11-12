@@ -31,6 +31,24 @@ const PASSED = new Set(["success", "neutral", "skipped"]);
 export class GitHub {
   constructor(private readonly env: Env) {}
 
+  /**
+   * A token for the GitHub API itself, or a Cloudflare Access service token
+   * for a litenod proxy that adds the approver's token (see proxy/).
+   */
+  private credentials(): Record<string, string> {
+    const { GITHUB_TOKEN, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET } =
+      this.env;
+    return {
+      ...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
+      ...(CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET
+        ? {
+            "CF-Access-Client-Id": CF_ACCESS_CLIENT_ID,
+            "CF-Access-Client-Secret": CF_ACCESS_CLIENT_SECRET,
+          }
+        : {}),
+    };
+  }
+
   private async call<T>(
     method: string,
     path: string,
@@ -44,9 +62,9 @@ export class GitHub {
           method,
           headers: {
             Accept: "application/vnd.github+json",
-            Authorization: `Bearer ${this.env.GITHUB_TOKEN}`,
             "User-Agent": "litenod",
             "X-GitHub-Api-Version": "2022-11-28",
+            ...this.credentials(),
             ...(body === undefined
               ? {}
               : { "Content-Type": "application/json" }),

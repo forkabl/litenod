@@ -1,2 +1,5 @@
 ADMIN_SECRET=change-me # Password for the admin console and admin API
 GITHUB_TOKEN=github_pat_change-me # The approver's GitHub token; approvals are posted as this account
+# Or, to reach GitHub through a litenod proxy (proxy/server.mjs), set GITHUB_API_URL and:
+# CF_ACCESS_CLIENT_ID=change-me
+# CF_ACCESS_CLIENT_SECRET=change-me

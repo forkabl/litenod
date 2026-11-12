@@ -24,7 +24,7 @@ Their page also offers a one-line install for a Claude Code and Codex skill name
 The deploy flow asks for:
 
 - `ADMIN_SECRET`: the password for the admin console. Use a long random string, for example the output of `openssl rand -base64 32`.
-- `GITHUB_TOKEN`: your personal access token with `repo` scope. If your organization uses SAML SSO, authorize the token for it.
+- `GITHUB_TOKEN`: your personal access token with `repo` scope. If your organization uses SAML SSO, authorize the token for it. To use your own machine instead, see below.
 - `APPROVER_NAME`: your name as people should see it. It also names their skill (`<name>-approval`).
 
 Or from a checkout:
@@ -37,6 +37,15 @@ npm run deploy
 ```
 
 Set `APPROVER_NAME`, and optionally `MAX_CHANGED_LINES` and `BLOCKED_PATHS` (comma-separated path prefixes such as `.github/workflows/`), in `wrangler.jsonc` or the Cloudflare dashboard.
+
+## Approve through your own machine (optional)
+
+If your organization will not approve a token, litenod can reach GitHub through `proxy/server.mjs` on a machine where `gh` is logged in as you, such as an always-on Mac. The proxy forwards only the seven calls litenod makes (six reads and posting an approving review), only for repositories you allow, and only for requests carrying a valid Cloudflare Access service token. Your GitHub token never leaves that machine.
+
+1. Run a Cloudflare Tunnel on the machine, and create a self-hosted Access application for a hostname such as `gh.example.com`, with a single Service Auth policy for a service token.
+2. Install the proxy as a boot-time service: `sudo ACCESS_TEAM_URL=https://<team>.cloudflareaccess.com ACCESS_AUD=<aud tag> ALLOWED_REPOS='owner/*' sh proxy/install.sh`.
+3. Route the hostname on the tunnel to `http://localhost:8788`.
+4. In litenod, set `GITHUB_API_URL` to `https://gh.example.com`, set the `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` secrets, and delete `GITHUB_TOKEN`.
 
 ## Give someone a link
 
