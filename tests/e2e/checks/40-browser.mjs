@@ -1,0 +1,128 @@
+// Drives the console and a person's page in a real Chrome, the way people use
+// them. Set E2E_SCREENSHOTS=<dir> to keep desktop and mobile screenshots.
+
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { assert, unique } from "../lib.mjs";
+
+const CHROME_PATHS = [
+  process.env.CHROME_PATH,
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].filter(Boolean);
+
+async function withBrowser(run) {
+  const executablePath = CHROME_PATHS.find((path) => existsSync(path));
+  if (!executablePath) {
+    console.log("     skipped: no Chrome found (set CHROME_PATH)");
+    return;
+  }
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    await run(browser);
+  } finally {
+    await browser.close();
+  }
+}
+
+async function screenshot(page, name) {
+  const dir = process.env.E2E_SCREENSHOTS;
+  if (!dir) return;
+  await mkdir(dir, { recursive: true });
+  for (const [label, width] of [
+    ["desktop", 1280],
+    ["mobile", 390],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    await page.screenshot({
+      path: join(dir, `${name}-${label}.png`),
+      fullPage: true,
+    });
+  }
+  await page.setViewportSize({ width: 1280, height: 844 });
+}
+
+export const checks = [
+  {
+    name: "browser: admin creates a link, the person gets a PR approved, admin revokes",
+    async run(ctx) {
+      await withBrowser(async (browser) => {
+        const login = unique("dev");
+        const adminContext = await browser.newContext({
+          httpCredentials: { username: "admin", password: ctx.adminSecret },
+        });
+        const admin = await adminContext.newPage();
+        await admin.goto(`${ctx.url}/admin`);
+        await screenshot(admin, "admin-empty");
+        await admin.fill('input[name="label"]', "Jane Doe");
+        await admin.fill('input[name="github_login"]', `@${login}`);
+        await admin.click('form[action="/admin/people"] button');
+        const link = (await admin.textContent("pre.command"))?.trim() ?? "";
+        assert.match(link, /\/p\/ln_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
+        await screenshot(admin, "admin-link");
+
+        const pr = ctx.github.addPull(login, {
+          title: "Retry webhook deliveries with backoff",
+        });
+        const person = await (await browser.newContext()).newPage();
+        await person.goto(link);
+        await screenshot(person, "person-home");
+        await person.fill('input[name="pr"]', pr.url);
+        await person.click('form[action$="/check"] button');
+        await person.waitForSelector("text=All checks passed");
+        await screenshot(person, "person-ready");
+
+        await person.fill(
+          "#what",
+          "Retries failed webhook deliveries up to 3 times.",
+        );
+        await person.fill(
+          "#why_safe",
+          "Only affects deliveries that already failed.",
+        );
+        await person.fill(
+          "#testing",
+          "Unit tests plus a manual run against a stub.",
+        );
+        await person.check('input[name="confidence"][value="4"]');
+        await person.fill("#pr_number", String(pr.number));
+        await person.click('form[action$="/approve"] button[type="submit"]');
+        await person.waitForSelector("h1:text-is('Approved')");
+        await screenshot(person, "person-approved");
+        assert.equal(pr.reviews()[0].commit_id, pr.pull.sha);
+
+        await person.goto(link);
+        await person.fill(
+          'input[name="pr"]',
+          ctx.github.addPull("someone").url,
+        );
+        await person.click('form[action$="/check"] button');
+        await person.waitForSelector("text=Fix the failing checks");
+        await screenshot(person, "person-failed");
+
+        await admin.goto(`${ctx.url}/admin`);
+        await admin.click(`a.link:text-is("${pr.name}")`);
+        assert.ok(
+          await admin.isVisible("text=Retries failed webhook deliveries"),
+        );
+        await screenshot(admin, "admin-request");
+
+        await admin.goto(`${ctx.url}/admin`);
+        await screenshot(admin, "admin-list");
+        await admin.click('a[aria-label="Revoke Jane Doe"]');
+        await screenshot(admin, "admin-revoke");
+        await admin.click("button.danger");
+        await admin.waitForURL(`${ctx.url}/admin`);
+        const gone = await person.goto(link);
+        assert.equal(gone?.status(), 404);
+        await screenshot(person, "person-revoked");
+      });
+    },
+  },
+];
