@@ -9,7 +9,8 @@
     "types": "wrangler types",
     "check": "biome check . && wrangler types && tsc --noEmit",
     "format": "biome check --write .",
-    "e2e": "node tests/e2e/run.mjs"
+    "e2e": "node tests/e2e/run.mjs",
+    "e2e:production": "node tests/e2e/production.mjs"
   },
   "cloudflare": {
     "bindings": {
