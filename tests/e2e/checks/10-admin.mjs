@@ -10,7 +10,7 @@ export const checks = [
         "UNAUTHORIZED",
       );
       const person = await ctx.createPerson();
-      assert.match(person.key, /^ln_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
+      assert.match(person.key, /^ln_[A-Za-z0-9_-]{22}$/);
       assert.equal(person.link, `${ctx.url}/p/${person.key}`);
       await ctx.expectProblem(
         await ctx.admin("/v1/admin/people", {
@@ -37,7 +37,7 @@ export const checks = [
         (await ctx.request("/v1/me", { token: person.key })).status,
         200,
       );
-      const unknown = `ln_${"0".repeat(16)}_${"A".repeat(43)}`;
+      const unknown = `ln_${"A".repeat(22)}`;
       for (const key of [unknown, "not-a-key"]) {
         const page = await ctx.request(`/p/${key}`);
         assert.equal(page.status, 404);

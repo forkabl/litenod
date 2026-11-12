@@ -9,11 +9,8 @@ main() {
   [ "$#" -eq 1 ] || fail 'Usage: sh install.sh <key>'
   key=$1
   case "$key" in ln_*) ;; *) fail 'Invalid litenod key format.' ;; esac
-  rest=${key#ln_}
-  id=${rest%%_*}
-  secret=${rest#*_}
-  [ "${#id}" -eq 16 ] && [ "${#secret}" -eq 43 ] || fail 'Invalid litenod key format.'
-  case "$id" in *[!0-9a-f]*) fail 'Invalid litenod key format.' ;; esac
+  secret=${key#ln_}
+  [ "${#secret}" -eq 22 ] || fail 'Invalid litenod key format.'
   case "$secret" in *[!A-Za-z0-9_-]*) fail 'Invalid litenod key format.' ;; esac
   command -v curl >/dev/null 2>&1 || fail 'curl is required.'
   status=$(printf 'Authorization: Bearer %s\n' "$key" | curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 30 -H @- "$origin/v1/me") || fail 'Could not reach litenod. Check your connection and try again.'

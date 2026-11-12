@@ -5,7 +5,7 @@ import {
   checkLabel,
   checkLogin,
   fail,
-  keyId,
+  isKey,
   LIMITS,
   type Outcome,
   ok,
@@ -66,32 +66,34 @@ export class Ledger extends DurableObject<Env> {
           );
           sql.exec("INSERT INTO schema_migrations (version) VALUES (1)");
         }
+        if (version < 2) {
+          // Keys are found by their hash. Version 1 keys embedded the person id
+          // and are no longer accepted, so their people are revoked.
+          sql.exec(
+            "UPDATE people SET revoked_at = ? WHERE revoked_at IS NULL",
+            new Date().toISOString(),
+          );
+          sql.exec("CREATE UNIQUE INDEX people_by_key ON people (key_hash)");
+          sql.exec("INSERT INTO schema_migrations (version) VALUES (2)");
+        }
       });
     });
   }
 
   /** Resolves an active person from their link key. */
   async authorize(key: string): Promise<Result<Person>> {
-    const id = keyId(key);
-    if (!id) return fail("NOT_FOUND", "Unknown or revoked link");
+    if (!isKey(key)) return fail("NOT_FOUND", "Unknown or revoked link");
     // Hash before reading the row so revocation cannot race an asynchronous digest.
+    // Looking up by the hash of a 128-bit random key leaks nothing useful through timing.
     const hash = await keyHash(key);
     return this.ctx.storage.transactionSync(() => {
       const row = this.ctx.storage.sql
         .exec<PersonRow>(
-          `SELECT ${PERSON_COLUMNS}, key_hash FROM people WHERE id = ? AND revoked_at IS NULL`,
-          id,
+          `SELECT ${PERSON_COLUMNS}, key_hash FROM people WHERE key_hash = ? AND revoked_at IS NULL`,
+          hash,
         )
         .toArray()[0];
-      if (
-        !row ||
-        !crypto.subtle.timingSafeEqual(
-          encoder.encode(hash),
-          encoder.encode(row.key_hash),
-        )
-      ) {
-        return fail("NOT_FOUND", "Unknown or revoked link");
-      }
+      if (!row) return fail("NOT_FOUND", "Unknown or revoked link");
       const now = Date.now();
       if (
         row.last_used_at === null ||
@@ -125,7 +127,7 @@ export class Ledger extends DurableObject<Env> {
       .toArray();
   }
 
-  /** Returns the full key exactly once. Format: ln_<16 hex id>_<43 base64url secret>. */
+  /** Returns the full key exactly once. Format: ln_<22 base64url characters>, 128 random bits. */
   async createPerson(
     label: string,
     login: string,
@@ -136,12 +138,12 @@ export class Ledger extends DurableObject<Env> {
     if (!validLogin.ok) return validLogin;
     const id = hex(crypto.getRandomValues(new Uint8Array(8)));
     const secret = btoa(
-      String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
+      String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
     )
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
       .replace(/=+$/, "");
-    const key = `ln_${id}_${secret}`;
+    const key = `ln_${secret}`;
     const hash = await keyHash(key);
     return this.ctx.storage.transactionSync(() => {
       const taken = this.ctx.storage.sql
