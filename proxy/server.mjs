@@ -199,9 +199,11 @@ async function handle(req, res) {
       ...(body === undefined ? {} : { body }),
     });
   let response = await forward();
-  // GitHub occasionally answers 5xx for a moment; reads are safe to retry once.
-  if (req.method === "GET" && response.status >= 500) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  // GitHub sometimes answers 503 to the first read of a pull request it has
+  // not served for a while. Reads are safe to retry.
+  for (const delay of [1000, 2000]) {
+    if (req.method !== "GET" || response.status < 500) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
     response = await forward();
   }
   res.writeHead(response.status, {
