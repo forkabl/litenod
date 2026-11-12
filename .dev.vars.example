@@ -1,0 +1,2 @@
+ADMIN_SECRET=change-me # Password for the admin console and admin API
+GITHUB_TOKEN=github_pat_change-me # The approver's GitHub token; approvals are posted as this account

@@ -1,0 +1,47 @@
+{
+  "name": "litenod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "check": "biome check . && wrangler types && tsc --noEmit",
+    "format": "biome check --write .",
+    "e2e": "node tests/e2e/run.mjs"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_SECRET": {
+        "description": "Password for the admin console at `/admin` and the admin API. Use a long random string, for example the output of `openssl rand -base64 32`."
+      },
+      "GITHUB_TOKEN": {
+        "description": "The approver's GitHub personal access token with `repo` scope (SSO-authorized for your organization if it uses SSO). Approvals are posted as this account."
+      },
+      "APPROVER_NAME": {
+        "description": "Display name of the approver, shown to people and used to name their agent skill (`<name>-approval`)."
+      },
+      "MAX_CHANGED_LINES": {
+        "description": "Optional. Reject pull requests with more added plus deleted lines than this. Empty disables the limit."
+      },
+      "BLOCKED_PATHS": {
+        "description": "Optional. Comma-separated path prefixes, such as `.github/workflows/`, that a pull request may not touch. Empty disables the check."
+      }
+    }
+  },
+  "dependencies": {
+    "hono": "4.13.18"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6",
+    "playwright-core": "1.65.0",
+    "typescript": "7.0.2",
+    "wrangler": "4.160.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261110.1": true,
+    "esbuild@0.28.2": true,
+    "fsevents": false
+  }
+}

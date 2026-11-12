@@ -1,0 +1,204 @@
+import { Hono } from "hono";
+import { isAdmin } from "./auth";
+import {
+  type ApprovalRecord,
+  confidenceLabel,
+  LitenodError,
+  type Outcome,
+  QUESTIONS,
+} from "./contracts";
+import {
+  escapeHtml,
+  formFields,
+  hostOf,
+  isSameOrigin,
+  page,
+  SECURITY_HEADERS,
+  since,
+} from "./html";
+import { personLink } from "./http/admin";
+import { problem } from "./http/problem";
+import { AdminSession } from "./service";
+import { settings } from "./settings";
+
+export const consoleRoutes = new Hono<{ Bindings: Env }>();
+
+const OUTCOMES: Record<Outcome, string> = {
+  approved: "Approved",
+  already_approved: "Already approved",
+  checks_failed: "Checks failed",
+  not_confident: "Not confident",
+  github_error: "GitHub error",
+};
+
+export const outcome = (value: Outcome): string =>
+  `<span class="${value === "approved" || value === "already_approved" ? "" : "bad"}">${OUTCOMES[value]}</span>`;
+
+const adminPage = (url: string, title: string, content: string): string =>
+  page(title, hostOf(url), "/admin", content);
+
+function errorPage(url: string, title: string, message: string): string {
+  return adminPage(
+    url,
+    title,
+    `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions"><a class="button quiet" href="/admin">Back to admin</a></div>`,
+  );
+}
+
+consoleRoutes.use("*", async (c, next) => {
+  const secure = () => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS))
+      c.header(name, value);
+  };
+  secure();
+  if (
+    !/^Basic\s/i.test(c.req.header("Authorization") ?? "") ||
+    !(await isAdmin(c.req.raw, c.env))
+  ) {
+    const response = problem(
+      new LitenodError("UNAUTHORIZED", "Admin password required"),
+      {
+        "WWW-Authenticate": 'Basic realm="Litenod admin", charset="UTF-8"',
+      },
+    );
+    response.headers.set("Content-Type", "text/html; charset=utf-8");
+    return c.newResponse(
+      errorPage(c.req.url, "Sign in required", "Admin password required"),
+      response,
+    );
+  }
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    if (!isSameOrigin(c.req.raw)) {
+      return c.html(
+        errorPage(
+          c.req.url,
+          "Submission blocked",
+          "A same-origin form submission is required",
+        ),
+        403,
+      );
+    }
+  }
+  await next();
+  secure();
+});
+
+consoleRoutes.onError((error, c) => {
+  if (error instanceof LitenodError) {
+    const response = problem(error);
+    response.headers.set("Content-Type", "text/html; charset=utf-8");
+    return c.newResponse(
+      errorPage(c.req.url, "Request could not be completed", error.message),
+      response,
+    );
+  }
+  console.error("console error", error);
+  return c.html(
+    errorPage(c.req.url, "Something went wrong", "Please try again."),
+    500,
+  );
+});
+
+const used = (value: string | null): string =>
+  value === null ? "never used" : `used ${since(value)}`;
+
+function requestRows(requests: ApprovalRecord[]): string {
+  return (
+    requests
+      .map(
+        (request) =>
+          `<li><a class="name blob link" href="/admin/requests/${request.id}">${escapeHtml(request.pr)}</a><span class="meta">${escapeHtml(request.person_label)} · ${outcome(request.outcome)} · ${since(request.created_at)}</span></li>`,
+      )
+      .join("") || '<li class="empty">No approval requests yet.</li>'
+  );
+}
+
+consoleRoutes.get("/", async (c) => {
+  const session = new AdminSession(c.env);
+  const [people, requests] = await Promise.all([
+    session.listPeople(),
+    session.listRequests(),
+  ]);
+  const { approver } = settings(c.env);
+  const personRows =
+    people
+      .map((person) => {
+        const label = escapeHtml(person.label);
+        const id = escapeHtml(person.id);
+        return `<li><span class="name">${label}</span><span class="meta">@${escapeHtml(person.github_login)} · <code>${id}</code> · ${used(person.last_used_at)}</span><a class="remove" href="/admin/people/${id}/revoke" aria-label="Revoke ${label}">Revoke</a></li>`;
+      })
+      .join("") ||
+    `<li class="empty">No links yet. Create one for each person who may get pull requests approved by ${escapeHtml(approver)}.</li>`;
+  return c.html(
+    adminPage(
+      c.req.url,
+      "Admin",
+      `<section aria-labelledby="people"><h2 id="people">People</h2><form class="add" method="post" action="/admin/people"><input name="label" aria-label="Name" placeholder="Name" maxlength="64" autocomplete="off" required><input name="github_login" aria-label="GitHub login" placeholder="GitHub login" maxlength="40" pattern="@?[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" autocomplete="off" autocapitalize="off" spellcheck="false" required><button type="submit">Create link</button></form><ul>${personRows}</ul></section>
+<section aria-labelledby="requests"><h2 id="requests">Recent requests</h2><ul>${requestRows(requests)}</ul></section>`,
+    ),
+  );
+});
+
+consoleRoutes.post("/people", async (c) => {
+  const field = await formFields(c.req.raw);
+  const { person, key } = await new AdminSession(c.env).createPerson(
+    field("label"),
+    field("github_login"),
+  );
+  const { approver } = settings(c.env);
+  const label = escapeHtml(person.label);
+  return c.html(
+    adminPage(
+      c.req.url,
+      `Link for ${person.label}`,
+      `<h1>Link for ${label}</h1><p>Send this to ${label} privately. Anyone with it can get pull requests opened by <strong>@${escapeHtml(person.github_login)}</strong> approved as ${escapeHtml(approver)}. Copy it now, it will not be shown again.</p><pre class="command">${escapeHtml(personLink(c.req.url, key))}</pre><p class="note">Lost it? Revoke ${label} and create a new link.</p><div class="actions"><a class="button" href="/admin">Done</a></div>`,
+    ),
+  );
+});
+
+async function findPerson(env: Env, id: string) {
+  const person = (await new AdminSession(env).listPeople()).find(
+    (candidate) => candidate.id === id,
+  );
+  if (!person) throw new LitenodError("NOT_FOUND", "Person not found");
+  return person;
+}
+
+consoleRoutes.get("/people/:id/revoke", async (c) => {
+  const person = await findPerson(c.env, c.req.param("id"));
+  const label = escapeHtml(person.label);
+  return c.html(
+    adminPage(
+      c.req.url,
+      `Revoke ${person.label}`,
+      `<h1>Revoke ${label}?</h1><p>Their link and installed skill stop working immediately. Past requests stay in the log. You can create a new link later.</p><form class="actions" method="post" action="/admin/people/${escapeHtml(person.id)}/revoke"><button class="danger" type="submit">Revoke link</button><a class="button quiet" href="/admin">Cancel</a></form>`,
+    ),
+  );
+});
+
+consoleRoutes.post("/people/:id/revoke", async (c) => {
+  await new AdminSession(c.env).revokePerson(c.req.param("id"));
+  return c.redirect("/admin", 303);
+});
+
+consoleRoutes.get("/requests/:id", async (c) => {
+  const request = await new AdminSession(c.env).getRequest(c.req.param("id"));
+  const [repo, number] = request.pr.split("#");
+  const review = request.review_url
+    ? ` · <a class="link" href="${escapeHtml(request.review_url)}" rel="noreferrer">View review</a>`
+    : "";
+  const answers = (Object.keys(QUESTIONS) as (keyof typeof QUESTIONS)[])
+    .map(
+      (key) =>
+        `<dt>${QUESTIONS[key]}</dt><dd>${escapeHtml(request.answers[key])}</dd>`,
+    )
+    .join("");
+  return c.html(
+    adminPage(
+      c.req.url,
+      request.pr,
+      `<section><h1><a class="blob" href="https://github.com/${escapeHtml(repo ?? "")}/pull/${escapeHtml(number ?? "")}" rel="noreferrer">${escapeHtml(request.pr)}</a></h1><p>${outcome(request.outcome)} · ${escapeHtml(request.person_label)} (@${escapeHtml(request.github_login)}) · ${since(request.created_at)} · <code class="blob">${escapeHtml(request.head_sha.slice(0, 7))}</code>${review}</p>${request.outcome === "approved" || request.outcome === "already_approved" ? "" : `<p class="note">${escapeHtml(request.detail)}</p>`}</section>
+<section aria-labelledby="answers"><h2 id="answers">Answers</h2><dl>${answers}<dt>Confidence</dt><dd>${confidenceLabel(request.answers.confidence)}</dd></dl></section><div class="actions"><a class="button quiet" href="/admin">Back to admin</a></div>`,
+    ),
+  );
+});
