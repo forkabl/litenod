@@ -24,7 +24,15 @@ export const checks = [
         .people;
       assert.ok(listed.some((p) => p.id === person.id && !("key_hash" in p)));
 
-      assert.equal((await ctx.request(`/p/${person.key}`)).status, 200);
+      const page = await ctx.request(`/p/${person.key}`);
+      assert.equal(page.status, 200);
+      // The page's URL is the secret: no caching, no referrer to other sites.
+      assert.match(
+        page.headers.get("content-security-policy") ?? "",
+        /default-src 'none'/,
+      );
+      assert.equal(page.headers.get("referrer-policy"), "same-origin");
+      assert.equal(page.headers.get("cache-control"), "no-store");
       assert.equal(
         (await ctx.request("/v1/me", { token: person.key })).status,
         200,
