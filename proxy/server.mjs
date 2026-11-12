@@ -186,17 +186,24 @@ async function handle(req, res) {
     if (!review) return send(403, "Only approving reviews pinned to a commit");
     body = JSON.stringify(review);
   }
-  const response = await fetch(`${upstream}${url.pathname}${url.search}`, {
-    method: req.method,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${await githubToken()}`,
-      "User-Agent": "litenod-proxy",
-      "X-GitHub-Api-Version": "2022-11-28",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    ...(body === undefined ? {} : { body }),
-  });
+  const forward = async () =>
+    fetch(`${upstream}${url.pathname}${url.search}`, {
+      method: req.method,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${await githubToken()}`,
+        "User-Agent": "litenod-proxy",
+        "X-GitHub-Api-Version": "2022-11-28",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body }),
+    });
+  let response = await forward();
+  // GitHub occasionally answers 5xx for a moment; reads are safe to retry once.
+  if (req.method === "GET" && response.status >= 500) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    response = await forward();
+  }
   res.writeHead(response.status, {
     "Content-Type": response.headers.get("content-type") ?? "application/json",
   });
