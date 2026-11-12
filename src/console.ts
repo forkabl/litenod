@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { isAdmin } from "./auth";
 import {
   type ApprovalRecord,
+  CI_QUESTION,
   confidenceLabel,
   LitenodError,
   type Outcome,
@@ -107,7 +108,7 @@ function requestRows(requests: ApprovalRecord[]): string {
     requests
       .map(
         (request) =>
-          `<li><a class="name blob link" href="/admin/requests/${request.id}">${escapeHtml(request.pr)}</a><span class="meta">${escapeHtml(request.person_label)} · ${outcome(request.outcome)} · ${since(request.created_at)}</span></li>`,
+          `<li><a class="name blob link" href="/admin/requests/${request.id}">${escapeHtml(request.pr)}</a><span class="meta">${escapeHtml(request.person_label)} · ${outcome(request.outcome)}${request.answers.ci_exception ? " · CI not green" : ""} · ${since(request.created_at)}</span></li>`,
       )
       .join("") || '<li class="empty">No approval requests yet.</li>'
   );
@@ -193,12 +194,15 @@ consoleRoutes.get("/requests/:id", async (c) => {
         `<dt>${QUESTIONS[key]}</dt><dd>${escapeHtml(request.answers[key])}</dd>`,
     )
     .join("");
+  const ciAnswer = request.answers.ci_exception
+    ? `<dt>${CI_QUESTION}</dt><dd>${escapeHtml(request.answers.ci_exception)}</dd>`
+    : "";
   return c.html(
     adminPage(
       c.req.url,
       request.pr,
-      `<section><h1><a class="blob" href="https://github.com/${escapeHtml(repo ?? "")}/pull/${escapeHtml(number ?? "")}" rel="noreferrer">${escapeHtml(request.pr)}</a></h1><p>${outcome(request.outcome)} · ${escapeHtml(request.person_label)} (@${escapeHtml(request.github_login)}) · ${since(request.created_at)} · <code class="blob">${escapeHtml(request.head_sha.slice(0, 7))}</code>${review}</p>${request.outcome === "approved" || request.outcome === "already_approved" ? "" : `<p class="note">${escapeHtml(request.detail)}</p>`}</section>
-<section aria-labelledby="answers"><h2 id="answers">Answers</h2><dl>${answers}<dt>Confidence</dt><dd>${confidenceLabel(request.answers.confidence)}</dd></dl></section><div class="actions"><a class="button quiet" href="/admin">Back to admin</a></div>`,
+      `<section><h1><a class="blob" href="https://github.com/${escapeHtml(repo ?? "")}/pull/${escapeHtml(number ?? "")}" rel="noreferrer">${escapeHtml(request.pr)}</a></h1><p>${outcome(request.outcome)} · ${escapeHtml(request.person_label)} (@${escapeHtml(request.github_login)}) · ${since(request.created_at)} · <code class="blob">${escapeHtml(request.head_sha.slice(0, 7))}</code>${review}</p>${(request.outcome === "approved" || request.outcome === "already_approved") && !request.answers.ci_exception ? "" : `<p class="note">${escapeHtml(request.detail)}</p>`}</section>
+<section aria-labelledby="answers"><h2 id="answers">Answers</h2><dl>${answers}${ciAnswer}<dt>Confidence</dt><dd>${confidenceLabel(request.answers.confidence)}</dd></dl></section><div class="actions"><a class="button quiet" href="/admin">Back to admin</a></div>`,
     ),
   );
 });

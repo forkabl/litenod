@@ -80,6 +80,7 @@ fieldset{margin:20px 0 0;padding:0;border:0;min-width:0}
 .checks li{gap:12px}
 .mark{flex:none;width:16px;font-weight:500;text-align:center}
 .failed .mark,.bad{color:var(--danger)}
+.warning .mark{color:#b45309}
 .notice{margin-top:16px;padding:10px 14px;border:1px solid var(--danger);color:var(--danger)}
 dl{margin:0;border-top:1px solid var(--line)}
 dt{padding-top:12px;font-weight:500}

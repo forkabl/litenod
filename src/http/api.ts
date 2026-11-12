@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { bearerPersonSession } from "../auth";
 import {
+  CI_QUESTION,
   CONFIDENCE,
   CONFIDENCE_REQUIRED,
   LIMITS,
@@ -25,6 +26,7 @@ apiRoutes.get("/me", async (c) => {
     approver,
     skill,
     questions: QUESTIONS,
+    ci_question: CI_QUESTION,
     answer_length: { min: LIMITS.answerMin, max: LIMITS.answerMax },
     confidence: {
       scale: CONFIDENCE.map((label, index) => ({ value: index + 1, label })),
@@ -48,6 +50,7 @@ apiRoutes.post("/approvals", async (c) => {
     testing: body.testing,
     confidence: body.confidence,
     pr_number: body.pr_number,
+    ci_exception: body.ci_exception,
   });
   return c.json(approval, approval.outcome === "approved" ? 201 : 200);
 });

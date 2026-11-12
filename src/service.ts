@@ -5,8 +5,10 @@
 import {
   type Answers,
   type ApprovalRecord,
+  CI_QUESTION,
   CONFIDENCE_REQUIRED,
   checkAnswers,
+  checkCiException,
   confidenceLabel,
   LitenodError,
   type Outcome,
@@ -27,6 +29,7 @@ export const ledger = (env: Env) =>
 export interface Check {
   name: "author" | "open" | "ci" | "size" | "paths" | "approval" | "head";
   ok: boolean;
+  blocking: boolean; // false only for CI, which needs an explanation instead
   detail: string;
 }
 
@@ -42,6 +45,8 @@ export interface Evaluation {
   head_sha: string | null;
   status: "ready" | "failed" | "already_approved";
   checks: Check[];
+  /** CI is not fully green, so approving needs an answer to CI_QUESTION. */
+  needs_ci_explanation: boolean;
   review_url: string | null;
 }
 
@@ -53,6 +58,7 @@ export interface ApprovalInput {
   testing: unknown;
   confidence: unknown;
   pr_number: unknown;
+  ci_exception: unknown;
 }
 
 export interface Approval {
@@ -119,9 +125,11 @@ export class PersonSession {
           {
             name: "author",
             ok: false,
+            blocking: true,
             detail: `Not opened by @${login}. You can only get your own pull requests approved.`,
           },
         ],
+        needs_ci_explanation: false,
         review_url: null,
       };
     }
@@ -134,10 +142,16 @@ export class PersonSession {
       blockedPaths.length > 0 ? this.github.files(ref) : Promise.resolve([]),
     ]);
     const checks: Check[] = [
-      { name: "author", ok: true, detail: `Opened by @${login}` },
+      {
+        name: "author",
+        ok: true,
+        blocking: true,
+        detail: `Opened by @${login}`,
+      },
       {
         name: "open",
         ok: pull.state === "open" && !pull.draft,
+        blocking: true,
         detail: pull.merged
           ? "Already merged"
           : pull.state !== "open"
@@ -152,6 +166,7 @@ export class PersonSession {
     checks.push({
       name: "ci",
       ok: ci.length > 0 && failed.length === 0 && pending.length === 0,
+      blocking: false,
       detail:
         ci.length === 0
           ? `No CI checks reported on ${short(sha)}`
@@ -172,6 +187,7 @@ export class PersonSession {
       checks.push({
         name: "size",
         ok: pull.changed_lines <= maxChangedLines,
+        blocking: true,
         detail:
           pull.changed_lines <= maxChangedLines
             ? `${plural(pull.changed_lines, "changed line")} (limit ${maxChangedLines})`
@@ -185,6 +201,7 @@ export class PersonSession {
       checks.push({
         name: "paths",
         ok: touched.length === 0,
+        blocking: true,
         detail:
           touched.length === 0
             ? "Touches no protected paths"
@@ -200,16 +217,20 @@ export class PersonSession {
     checks.push({
       name: "approval",
       ok: true,
+      blocking: true,
       detail: existing
         ? `Already approved by ${approver} at ${short(sha)}`
         : `Not yet approved by ${approver} at ${short(sha)}`,
     });
-    const allPassed = checks.every((check) => check.ok);
+    const blocked = checks.some((check) => check.blocking && !check.ok);
     return {
       pr,
       head_sha: sha,
-      status: !allPassed ? "failed" : existing ? "already_approved" : "ready",
+      status: blocked ? "failed" : existing ? "already_approved" : "ready",
       checks,
+      needs_ci_explanation: checks.some(
+        (check) => check.name === "ci" && !check.ok,
+      ),
       review_url: existing?.url ?? null,
     };
   }
@@ -264,12 +285,13 @@ export class PersonSession {
       evaluation.checks.unshift({
         name: "head",
         ok: false,
+        blocking: true,
         detail: `New commits were pushed since you checked (${short(sha)} is now ${short(evaluation.head_sha)}). Check again.`,
       });
     }
     if (evaluation.status === "failed") {
       const detail = evaluation.checks
-        .filter((check) => !check.ok)
+        .filter((check) => check.blocking && !check.ok)
         .map((check) => check.detail)
         .join(" ");
       await record("checks_failed", detail, null);
@@ -291,6 +313,18 @@ export class PersonSession {
         checks: evaluation.checks,
       };
     }
+    const ci = evaluation.checks.find((check) => check.name === "ci");
+    if (evaluation.needs_ci_explanation) {
+      const exception = checkCiException(input.ci_exception);
+      if (!exception.ok) {
+        throw new LitenodError(
+          "INVALID",
+          `CI isn't fully green on ${short(sha)} (${ci?.detail}). ${exception.error.message}.`,
+          { needs_ci_explanation: true, checks: evaluation.checks },
+        );
+      }
+      answers.ci_exception = exception.value;
+    }
     if (!(await ledger(this.env).isActive(this.person.id))) {
       throw new LitenodError("UNAUTHORIZED", "This link was revoked");
     }
@@ -306,7 +340,13 @@ export class PersonSession {
         await record("github_error", error.message, null);
       throw error;
     }
-    await record("approved", `Approved ${short(sha)}`, url);
+    await record(
+      "approved",
+      evaluation.needs_ci_explanation
+        ? `Approved ${short(sha)} with CI not green: ${ci?.detail}`
+        : `Approved ${short(sha)}`,
+      url,
+    );
     return {
       outcome: "approved",
       pr: evaluation.pr,
@@ -328,14 +368,17 @@ function reviewBody(
   checks: Check[],
 ): string {
   return [
-    `Requested by @${login} via litenod. Automatic checks passed at ${sha}:`,
+    `Requested by @${login} via litenod. Automatic checks at ${sha}:`,
     checks
       .filter((check) => check.name !== "approval")
-      .map((check) => `- ${check.detail}`)
+      .map((check) => `- ${check.ok ? "✓" : "⚠️"} ${check.detail}`)
       .join("\n"),
     `**${QUESTIONS.what}**\n${quote(answers.what)}`,
     `**${QUESTIONS.why_safe}**\n${quote(answers.why_safe)}`,
     `**${QUESTIONS.testing}**\n${quote(answers.testing)}`,
+    ...(answers.ci_exception
+      ? [`**${CI_QUESTION}**\n${quote(answers.ci_exception)}`]
+      : []),
     `**Confidence:** ${confidenceLabel(answers.confidence)}`,
   ].join("\n\n");
 }
