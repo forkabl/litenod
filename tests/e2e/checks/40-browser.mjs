@@ -64,7 +64,7 @@ export const checks = [
         await admin.fill('input[name="github_login"]', `@${login}`);
         await admin.click('form[action="/admin/people"] button');
         const link = (await admin.textContent("pre.command"))?.trim() ?? "";
-        assert.match(link, /\/p\/ln_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
+        assert.match(link, /\/p\/ln_[A-Za-z0-9_-]{22}$/);
         await screenshot(admin, "admin-link");
 
         const pr = ctx.github.addPull(login, {

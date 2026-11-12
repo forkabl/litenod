@@ -56,7 +56,7 @@ export function unwrap<T>(result: Result<T>): T {
 
 /** Someone with a secret link. The link's key is stored only as a SHA-256 hash. */
 export type Person = {
-  id: string; // 16 hex characters, also the key's public part
+  id: string; // 16 hex characters, unrelated to the key
   label: string;
   github_login: string;
   created_at: string;
@@ -118,7 +118,7 @@ export const CONFIDENCE_REQUIRED = 4;
 // Validation
 
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
-const KEY = /^ln_([0-9a-f]{16})_[A-Za-z0-9_-]{43}$/;
+const KEY = /^ln_[A-Za-z0-9_-]{22}$/;
 const NAME_PART = "[A-Za-z0-9_.-]+";
 const PR_URL = new RegExp(
   `^https://github\\.com/(${NAME_PART})/(${NAME_PART})/pull/([1-9][0-9]{0,9})(?:[/?#].*)?$`,
@@ -141,8 +141,7 @@ export function checkLogin(login: string): Result<string> {
     : fail("INVALID", "That is not a valid GitHub login");
 }
 
-/** The id part of a key, or null when the key is malformed. */
-export const keyId = (key: string): string | null => KEY.exec(key)?.[1] ?? null;
+export const isKey = (key: string): boolean => KEY.test(key);
 
 export interface PullRef {
   owner: string;
