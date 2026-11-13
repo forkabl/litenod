@@ -48,7 +48,10 @@ function run(command, args, options) {
 
 const summary = (evaluation) =>
   `${evaluation.pr.name} ${evaluation.status}\n${evaluation.checks
-    .map((check) => `       ${check.ok ? "ok  " : check.blocking ? "FAIL" : "WARN"} ${check.detail}`)
+    .map(
+      (check) =>
+        `       ${check.ok ? "ok  " : check.blocking ? "FAIL" : "WARN"} ${check.detail}`,
+    )
     .join("\n")}`;
 
 async function step(name, body) {
@@ -110,7 +113,10 @@ try {
       { env: shellEnv },
     );
     assert.equal(installed.code, 0, installed.stderr);
-    const helper = join(home, ".claude/skills/arham-approval/litenod.sh");
+    const { skill } = await (
+      await ctx.request("/v1/me", { token: person.key })
+    ).json();
+    const helper = join(home, ".claude/skills", skill, "litenod.sh");
     const me = await run("/bin/sh", [helper, "me"], { env: shellEnv });
     assert.equal(JSON.parse(me.stdout).person.github_login, login);
     const checked = await run("/bin/sh", [helper, "checks", ownPr], {

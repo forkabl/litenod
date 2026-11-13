@@ -1,6 +1,7 @@
 {
   "name": "litenod",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,16 +19,10 @@
         "description": "Password for the admin console at `/admin` and the admin API. Use a long random string, for example the output of `openssl rand -base64 32`."
       },
       "GITHUB_TOKEN": {
-        "description": "The approver's GitHub personal access token with `repo` scope (SSO-authorized for your organization if it uses SSO). Approvals are posted as this account."
+        "description": "Your GitHub token. Approvals are posted as this account. Use a fine-grained token with read and write access to pull requests and read access to checks and commit statuses, or a classic token with `repo` scope (authorized for SSO if your organization uses it)."
       },
       "APPROVER_NAME": {
-        "description": "Display name of the approver, shown to people and used to name their agent skill (`<name>-approval`)."
-      },
-      "MAX_CHANGED_LINES": {
-        "description": "Optional. Reject pull requests with more added plus deleted lines than this. Empty disables the limit."
-      },
-      "BLOCKED_PATHS": {
-        "description": "Optional. Comma-separated path prefixes, such as `.github/workflows/`, that a pull request may not touch. Empty disables the check."
+        "description": "Your name as people should see it. It also names their agent skill (`<name>-approval`)."
       }
     }
   },

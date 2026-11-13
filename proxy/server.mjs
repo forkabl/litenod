@@ -7,7 +7,7 @@
 //   ACCESS_TEAM_URL   https://<team>.cloudflareaccess.com
 //   ACCESS_AUD        the Access application's audience tag
 //   ACCESS_CLIENT_ID  the Client ID of the one service token litenod uses
-//   ALLOWED_REPOS     comma-separated owner/repo patterns, e.g. ourzora/*,forkabl/litenod
+//   ALLOWED_REPOS     comma-separated owner/repo patterns, e.g. my-org/*,me/my-repo
 //   PORT              default 8788, always bound to 127.0.0.1
 //   GITHUB_API_URL    default https://api.github.com
 //   GITHUB_TOKEN      optional; otherwise `gh auth token` is used
