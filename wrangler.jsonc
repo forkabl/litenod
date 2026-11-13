@@ -6,12 +6,9 @@
   "rules": [
     { "type": "Text", "globs": ["**/*.md", "**/*.sh"], "fallthrough": true }
   ],
-  "vars": {
-    "APPROVER_NAME": "Arham",
-    "GITHUB_API_URL": "https://gh.arhmjn.com",
-    "MAX_CHANGED_LINES": "",
-    "BLOCKED_PATHS": ""
-  },
+  // Settings such as APPROVER_NAME live on the deployed Worker, not here, so
+  // this file holds nothing specific to one deployment. See env.d.ts.
+  "keep_vars": true,
   "durable_objects": {
     "bindings": [{ "name": "LEDGER", "class_name": "Ledger" }]
   },

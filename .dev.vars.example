@@ -1,5 +1,10 @@
 ADMIN_SECRET=change-me # Password for the admin console and admin API
-GITHUB_TOKEN=github_pat_change-me # The approver's GitHub token; approvals are posted as this account
-# Or, to reach GitHub through a litenod proxy (proxy/server.mjs), set GITHUB_API_URL and:
+APPROVER_NAME=change-me # Your name as people see it; also names their skill (<name>-approval)
+GITHUB_TOKEN=github_pat_change-me # Your GitHub token; approvals are posted as your account
+# Optional:
+# MAX_CHANGED_LINES=400 # Reject pull requests with more added plus deleted lines
+# BLOCKED_PATHS=.github/workflows/ # Comma-separated path prefixes a pull request may not touch
+# To reach GitHub through a litenod proxy (proxy/server.mjs) instead of GITHUB_TOKEN:
+# GITHUB_API_URL=https://gh.example.com
 # CF_ACCESS_CLIENT_ID=change-me
 # CF_ACCESS_CLIENT_SECRET=change-me

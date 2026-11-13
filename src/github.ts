@@ -57,7 +57,7 @@ export class GitHub {
     let response: Response;
     try {
       response = await fetch(
-        `${this.env.GITHUB_API_URL.replace(/\/$/, "")}${path}`,
+        `${(this.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "")}${path}`,
         {
           method,
           headers: {
