@@ -36,6 +36,13 @@ a{color:inherit}
 .bar-actions form{flex:none;margin:0}
 .login{max-width:360px;margin:32px auto 0}
 .login .actions button{width:100%}
+.connection-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.connection-heading h2,.connection-heading form{margin:0}
+.connection-result{padding:14px 16px;border:1px solid var(--line);background:var(--soft)}
+.connection-status{display:flex;align-items:center;gap:8px;margin-bottom:4px;color:var(--fg);font-weight:500}
+.connection-status::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.connection-status.connected::before{background:#15803d}
+.connection-status.failed::before{background:var(--danger)}
 main{max-width:640px;margin:0 auto;padding:32px 24px 64px}
 section+section{margin-top:40px}
 h1{margin:0 0 8px;font-size:20px;font-weight:500;letter-spacing:-.02em}

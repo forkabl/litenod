@@ -27,33 +27,64 @@ const PAGE = 100;
 const MAX_PAGES = 30;
 const PASSED = new Set(["success", "neutral", "skipped"]);
 
+/** Reject ambiguous credentials before they can be sent to the wrong service. */
+export function githubConfigurationError(env: Env): string | null {
+  const proxy = Boolean(env.CF_ACCESS_CLIENT_ID || env.CF_ACCESS_CLIENT_SECRET);
+  if (proxy && (!env.CF_ACCESS_CLIENT_ID || !env.CF_ACCESS_CLIENT_SECRET))
+    return "The proxy credentials are incomplete. Check the Cloudflare Access service token settings.";
+  if (proxy && env.GITHUB_TOKEN)
+    return "Choose either a GitHub token or proxy credentials, not both.";
+  if (!proxy && !env.GITHUB_TOKEN)
+    return "No GitHub credentials are configured.";
+  let url: URL;
+  try {
+    url = new URL(env.GITHUB_API_URL || "https://api.github.com");
+  } catch {
+    return "The configured GitHub endpoint URL is invalid.";
+  }
+  if (
+    proxy &&
+    (!env.GITHUB_API_URL ||
+      url.hostname.replace(/\.$/, "") === "api.github.com")
+  )
+    return "A separate proxy URL is required when using Cloudflare Access credentials.";
+  const local =
+    url.protocol === "http:" &&
+    ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !local)
+    return "The GitHub endpoint must use HTTPS, except for local development.";
+  return null;
+}
+
+/** Headers shared by real GitHub operations and the read-only connection check. */
+export function githubHeaders(env: Env): Record<string, string> {
+  const error = githubConfigurationError(env);
+  if (error) throw new LitenodError("UPSTREAM", error);
+  const { GITHUB_TOKEN, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET } = env;
+  return {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "litenod",
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
+    ...(CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET
+      ? {
+          "CF-Access-Client-Id": CF_ACCESS_CLIENT_ID,
+          "CF-Access-Client-Secret": CF_ACCESS_CLIENT_SECRET,
+        }
+      : {}),
+  };
+}
+
 /** The approver's GitHub account, through their token. Methods throw LitenodError. */
 export class GitHub {
   constructor(private readonly env: Env) {}
-
-  /**
-   * A token for the GitHub API itself, or a Cloudflare Access service token
-   * for a litenod proxy that adds the approver's token (see proxy/).
-   */
-  private credentials(): Record<string, string> {
-    const { GITHUB_TOKEN, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET } =
-      this.env;
-    return {
-      ...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
-      ...(CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET
-        ? {
-            "CF-Access-Client-Id": CF_ACCESS_CLIENT_ID,
-            "CF-Access-Client-Secret": CF_ACCESS_CLIENT_SECRET,
-          }
-        : {}),
-    };
-  }
 
   private async call<T>(
     method: string,
     path: string,
     body?: unknown,
   ): Promise<{ status: number; data: T }> {
+    const headers = githubHeaders(this.env);
     let response: Response;
     try {
       response = await fetch(
@@ -61,10 +92,7 @@ export class GitHub {
         {
           method,
           headers: {
-            Accept: "application/vnd.github+json",
-            "User-Agent": "litenod",
-            "X-GitHub-Api-Version": "2022-11-28",
-            ...this.credentials(),
+            ...headers,
             ...(body === undefined
               ? {}
               : { "Content-Type": "application/json" }),

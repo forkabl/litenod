@@ -50,6 +50,63 @@ async function screenshot(page, name) {
 
 export const checks = [
   {
+    name: "browser: manual connection check",
+    async run(ctx) {
+      await withBrowser(async (browser) => {
+        const page = await browser.newPage();
+        await page.goto(`${ctx.url}/admin`);
+        await page.getByLabel("Admin password").fill(ctx.adminSecret);
+        await page
+          .getByRole("button", { name: "Sign in", exact: true })
+          .click();
+        await page.waitForURL(`${ctx.url}/admin`);
+        await page
+          .getByRole("heading", { name: "Connection", exact: true })
+          .waitFor({ timeout: 5000 });
+        await page
+          .getByRole("button", { name: "Check now", exact: true })
+          .click();
+        await page.waitForURL(`${ctx.url}/admin#connection`);
+        assert.match(
+          await page.locator("#connection").textContent(),
+          /Last check passed/,
+        );
+        assert.match(
+          await page.locator("#connection").textContent(),
+          /arham-e2e/,
+        );
+        await screenshot(page, "connection-passed");
+        await page.reload();
+        assert.match(
+          await page.locator("#connection").textContent(),
+          /Last check passed/,
+        );
+        ctx.github.setUserResponse({ status: 502 });
+        try {
+          await page
+            .getByRole("button", { name: "Check now", exact: true })
+            .click();
+          await page.waitForURL(`${ctx.url}/admin#connection`);
+          await page.locator("#connection .failed").waitFor();
+          assert.match(
+            await page.locator("#connection").textContent(),
+            /HTTP 502/,
+          );
+          await page
+            .getByRole("heading", { name: "People", exact: true })
+            .waitFor();
+          await screenshot(page, "connection-failed");
+        } finally {
+          ctx.github.setUserResponse(null);
+        }
+        await page
+          .getByRole("button", { name: "Check now", exact: true })
+          .click();
+        await page.locator("#connection .connected").waitFor();
+      });
+    },
+  },
+  {
     name: "browser: password login, errors, persistence, and logout",
     async run(ctx) {
       await withBrowser(async (browser) => {

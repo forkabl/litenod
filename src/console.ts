@@ -7,6 +7,7 @@ import {
   isLoopbackHttp,
   startAdminSession,
 } from "./auth";
+import type { ConnectionCheck } from "./connection";
 import {
   type ApprovalRecord,
   CI_QUESTION,
@@ -196,11 +197,40 @@ function requestRows(requests: ApprovalRecord[]): string {
   );
 }
 
+function connectionPanel(check: ConnectionCheck | null): string {
+  const stale =
+    check !== null && Date.now() - Date.parse(check.checked_at) > 5 * 60_000;
+  const label =
+    check === null
+      ? "Not checked yet"
+      : stale
+        ? "Check again for current status"
+        : check.state === "connected"
+          ? "Last check passed"
+          : "Last check failed";
+  const state = check === null || stale ? "unknown" : check.state;
+  const detail =
+    check === null
+      ? "Check the configured connection to GitHub."
+      : check.detail;
+  const metadata =
+    check === null
+      ? ""
+      : `<p class="note">Checked <time datetime="${escapeHtml(check.checked_at)}" title="${escapeHtml(check.checked_at)}">${new Date(check.checked_at).toLocaleString("en-GB", { year: "numeric", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" })} UTC</time> · ${check.duration_ms.toLocaleString("en-US")} ms${stale ? " · Result may be out of date" : ""}</p>`;
+  return `<section id="connection" aria-labelledby="connection-title"><div class="connection-heading"><h2 id="connection-title">Connection</h2><form method="post" action="/admin/connection/check"><button class="quiet" type="submit">Check now</button></form></div><div class="connection-result"><p class="connection-status ${state}">${label}</p><p>${escapeHtml(detail)}</p>${metadata}</div><p class="note">Checks connectivity and GitHub sign-in, not permission to approve every repository.</p></section>`;
+}
+
+consoleRoutes.post("/connection/check", async (c) => {
+  await new AdminSession(c.env).checkConnection();
+  return c.redirect("/admin#connection", 303);
+});
+
 consoleRoutes.get("/", async (c) => {
   const session = new AdminSession(c.env);
-  const [people, requests] = await Promise.all([
+  const [people, requests, connection] = await Promise.all([
     session.listPeople(),
     session.listRequests(),
+    session.connection(),
   ]);
   const { approver } = settings(c.env);
   const personRows =
@@ -216,7 +246,7 @@ consoleRoutes.get("/", async (c) => {
     adminPage(
       c.req.url,
       "Admin",
-      `<section aria-labelledby="people"><h2 id="people">People</h2><form class="add" method="post" action="/admin/people"><input name="label" aria-label="Name" placeholder="Name" maxlength="64" autocomplete="off" required><input name="github_login" aria-label="GitHub login" placeholder="GitHub login" maxlength="40" pattern="@?[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" autocomplete="off" autocapitalize="off" spellcheck="false" required><button type="submit">Create link</button></form><ul>${personRows}</ul></section>
+      `${connectionPanel(connection)}<section aria-labelledby="people"><h2 id="people">People</h2><form class="add" method="post" action="/admin/people"><input name="label" aria-label="Name" placeholder="Name" maxlength="64" autocomplete="off" required><input name="github_login" aria-label="GitHub login" placeholder="GitHub login" maxlength="40" pattern="@?[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" autocomplete="off" autocapitalize="off" spellcheck="false" required><button type="submit">Create link</button></form><ul>${personRows}</ul></section>
 <section aria-labelledby="requests"><h2 id="requests">Recent requests</h2><ul>${requestRows(requests)}</ul></section>`,
     ),
   );

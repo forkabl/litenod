@@ -2,6 +2,7 @@
 // methods, so both surfaces share checks, validation and error codes. Methods
 // throw LitenodError.
 
+import type { ConnectionCheck } from "./connection";
 import {
   type Answers,
   type ApprovalRecord,
@@ -386,6 +387,14 @@ function reviewBody(
 /** Operations available to the admin secret. The caller checks the secret first (see auth.ts). */
 export class AdminSession {
   constructor(private readonly env: Env) {}
+
+  async connection(): Promise<ConnectionCheck | null> {
+    return ledger(this.env).connection();
+  }
+
+  async checkConnection(): Promise<ConnectionCheck> {
+    return ledger(this.env).checkConnection();
+  }
 
   async listPeople(): Promise<Person[]> {
     return ledger(this.env).listPeople();

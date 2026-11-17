@@ -52,6 +52,10 @@ Set them as variables on the Worker in the Cloudflare dashboard or with `wrangle
 
 The console also lists recent requests, with each person's answers and the outcome.
 
+The **Connection** panel has a **Check now** button. It makes one read-only request for the connected GitHub account, through the configured proxy and tunnel when used. The latest result, response time, and check time are saved across page loads. Checks time out after five seconds, never follow redirects, and never post reviews. Results older than five minutes are marked as out of date; there is no automatic polling. A successful check confirms connectivity and GitHub sign-in, not permission to approve every repository. Connection results are visible only in the authenticated admin console.
+
+Configure either a direct GitHub token or a complete pair of Access service-token credentials with a separate proxy URL. Combining both credential types, using Access credentials without a proxy URL, and non-HTTPS endpoints (except loopback development) are rejected before sending credentials.
+
 ## Approve through your own machine (optional)
 
 If your organization will not approve a token, Litenod can reach GitHub through `proxy/server.mjs` on a machine where `gh` is logged in as you, such as an always-on Mac. The proxy forwards only the seven calls Litenod makes (six reads and posting an approving review), only for repositories you allow, and only for requests carrying a valid Cloudflare Access service token. Your GitHub token never leaves that machine.
