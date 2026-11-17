@@ -50,15 +50,68 @@ async function screenshot(page, name) {
 
 export const checks = [
   {
+    name: "browser: password login, errors, persistence, and logout",
+    async run(ctx) {
+      await withBrowser(async (browser) => {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        await page.goto(`${ctx.url}/admin`);
+        await page.waitForSelector('input[name="password"]', { timeout: 5000 });
+        assert.equal(await page.locator('input[name="username"]').count(), 0);
+        await screenshot(page, "admin-login");
+        await page.getByLabel("Admin password").fill("wrong-password");
+        await page
+          .getByRole("button", { name: "Sign in", exact: true })
+          .click();
+        await page.getByRole("alert").waitFor();
+        assert.match(
+          await page.getByRole("alert").textContent(),
+          /Incorrect password/,
+        );
+        assert.equal(await page.getByLabel("Admin password").inputValue(), "");
+        await screenshot(page, "admin-login-error");
+        await page.getByLabel("Admin password").fill(ctx.adminSecret);
+        await page
+          .getByRole("button", { name: "Sign in", exact: true })
+          .click();
+        await page.waitForURL(`${ctx.url}/admin`);
+        await page
+          .getByRole("heading", { name: "People", exact: true })
+          .waitFor();
+        await page.reload();
+        await page
+          .getByRole("heading", { name: "People", exact: true })
+          .waitFor();
+        assert.equal(await page.evaluate(() => document.cookie), "");
+        await page
+          .getByRole("button", { name: "Sign out", exact: true })
+          .click();
+        await page.waitForURL(`${ctx.url}/admin/login`);
+        await page.goto(`${ctx.url}/admin`);
+        await page.getByLabel("Admin password").waitFor();
+        assert.equal(
+          await page
+            .getByRole("heading", { name: "People", exact: true })
+            .count(),
+          0,
+        );
+        await context.close();
+      });
+    },
+  },
+  {
     name: "browser: admin creates a link, the person gets a PR approved, admin revokes",
     async run(ctx) {
       await withBrowser(async (browser) => {
         const login = unique("dev");
-        const adminContext = await browser.newContext({
-          httpCredentials: { username: "admin", password: ctx.adminSecret },
-        });
+        const adminContext = await browser.newContext();
         const admin = await adminContext.newPage();
         await admin.goto(`${ctx.url}/admin`);
+        await admin.getByLabel("Admin password").fill(ctx.adminSecret);
+        await admin
+          .getByRole("button", { name: "Sign in", exact: true })
+          .click();
+        await admin.waitForURL(`${ctx.url}/admin`);
         await screenshot(admin, "admin-empty");
         await admin.fill('input[name="label"]', "Jane Doe");
         await admin.fill('input[name="github_login"]', `@${login}`);

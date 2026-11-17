@@ -1,5 +1,12 @@
 import { Hono } from "hono";
-import { isAdmin } from "./auth";
+import { bodyLimit } from "hono/body-limit";
+import {
+  endAdminSession,
+  hasAdminSession,
+  isAdminSecret,
+  isLoopbackHttp,
+  startAdminSession,
+} from "./auth";
 import {
   type ApprovalRecord,
   CI_QUESTION,
@@ -36,12 +43,43 @@ export const outcome = (value: Outcome): string =>
   `<span class="${value === "approved" || value === "already_approved" ? "" : "bad"}">${OUTCOMES[value]}</span>`;
 
 const adminPage = (url: string, title: string, content: string): string =>
-  page(title, hostOf(url), "/admin", content);
+  page(
+    title,
+    hostOf(url),
+    "/admin",
+    content,
+    '<form method="post" action="/admin/logout"><button class="quiet" type="submit">Sign out</button></form>',
+  );
+
+/** Keep post-login navigation on this console, including for untrusted form values. */
+function returnPath(value: string, url: string): string {
+  const origin = new URL(url).origin;
+  try {
+    const target = new URL(value, origin);
+    if (
+      target.origin === origin &&
+      (target.pathname === "/admin" || target.pathname.startsWith("/admin/")) &&
+      !/^\/admin\/(login|logout)\/?$/.test(target.pathname)
+    )
+      return target.pathname + target.search;
+  } catch {}
+  return "/admin";
+}
+
+function loginPage(url: string, next: string, error = ""): string {
+  return page(
+    "Sign in",
+    hostOf(url),
+    "/admin",
+    `<section class="login" aria-labelledby="login-title"><h1 id="login-title">Sign in to Litenod</h1><p>Enter your admin password to manage people and approval requests.</p><form method="post" action="/admin/login"><input type="hidden" name="next" value="${escapeHtml(next)}"><div class="field"><label for="password">Admin password</label><input id="password" name="password" type="password" autocomplete="current-password" required${error ? ' aria-invalid="true" aria-describedby="login-error"' : ""}></div>${error ? `<p class="notice" id="login-error" role="alert">${escapeHtml(error)}</p>` : ""}<div class="actions"><button type="submit">Sign in</button></div></form></section>`,
+  );
+}
 
 function errorPage(url: string, title: string, message: string): string {
-  return adminPage(
-    url,
+  return page(
     title,
+    hostOf(url),
+    "/admin",
     `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><div class="actions"><a class="button quiet" href="/admin">Back to admin</a></div>`,
   );
 }
@@ -52,21 +90,10 @@ consoleRoutes.use("*", async (c, next) => {
       c.header(name, value);
   };
   secure();
-  if (
-    !/^Basic\s/i.test(c.req.header("Authorization") ?? "") ||
-    !(await isAdmin(c.req.raw, c.env))
-  ) {
-    const response = problem(
-      new LitenodError("UNAUTHORIZED", "Admin password required"),
-      {
-        "WWW-Authenticate": 'Basic realm="Litenod admin", charset="UTF-8"',
-      },
-    );
-    response.headers.set("Content-Type", "text/html; charset=utf-8");
-    return c.newResponse(
-      errorPage(c.req.url, "Sign in required", "Admin password required"),
-      response,
-    );
+  const url = new URL(c.req.url);
+  if (url.protocol === "http:" && !isLoopbackHttp(url)) {
+    url.protocol = "https:";
+    return c.redirect(url.href, 308);
   }
   if (c.req.method !== "GET" && c.req.method !== "HEAD") {
     if (!isSameOrigin(c.req.raw)) {
@@ -82,6 +109,61 @@ consoleRoutes.use("*", async (c, next) => {
   }
   await next();
   secure();
+});
+
+consoleRoutes.get("/login", async (c) => {
+  const next = returnPath(c.req.query("next") ?? "/admin", c.req.url);
+  if (await hasAdminSession(c)) return c.redirect(next, 303);
+  return c.html(loginPage(c.req.url, next));
+});
+
+consoleRoutes.post(
+  "/login",
+  bodyLimit({
+    maxSize: 8192,
+    onError: (c) =>
+      c.html(
+        loginPage(
+          c.req.url,
+          "/admin",
+          "The sign-in request is too large. Please try again.",
+        ),
+        413,
+      ),
+  }),
+  async (c) => {
+    const field = await formFields(c.req.raw);
+    const next = returnPath(field("next"), c.req.url);
+    if (!(await isAdminSecret(field("password"), c.env)))
+      return c.html(
+        loginPage(c.req.url, next, "Incorrect password. Please try again."),
+        401,
+      );
+    await startAdminSession(c);
+    return c.redirect(next, 303);
+  },
+);
+
+// Signing out also works after expiry, and never relies on a browser auth cache.
+consoleRoutes.post("/logout", (c) => {
+  endAdminSession(c);
+  return c.redirect("/admin/login", 303);
+});
+
+consoleRoutes.use("*", async (c, next) => {
+  if (!(await hasAdminSession(c))) {
+    const target =
+      c.req.method === "GET" || c.req.method === "HEAD"
+        ? returnPath(c.req.url, c.req.url)
+        : "/admin";
+    return c.redirect(
+      target === "/admin"
+        ? "/admin/login"
+        : `/admin/login?next=${encodeURIComponent(target)}`,
+      303,
+    );
+  }
+  await next();
 });
 
 consoleRoutes.onError((error, c) => {
