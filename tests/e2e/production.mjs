@@ -67,7 +67,36 @@ await step("health and admin auth", async () => {
     401,
     "UNAUTHORIZED",
   );
-  assert.equal((await ctx.request("/admin")).status, 401);
+  const console = await ctx.request("/admin");
+  assert.equal(console.status, 303);
+  assert.equal(console.headers.get("location"), "/admin/login");
+  assert.equal(console.headers.get("www-authenticate"), null);
+  const signIn = await ctx.request("/admin/login", {
+    method: "POST",
+    headers: { Origin: ctx.url },
+    body: new URLSearchParams({ password: ctx.adminSecret }),
+  });
+  assert.equal(signIn.status, 303);
+  const setCookie = signIn.headers.get("set-cookie");
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Lax/);
+  assert.match(setCookie, /Path=\//);
+  assert.ok(!/Domain=/i.test(setCookie));
+  if (new URL(ctx.url).protocol === "https:") {
+    assert.match(setCookie, /^__Host-litenod_admin=/);
+    assert.match(setCookie, /; Secure(?:;|$)/);
+  }
+  const Cookie = setCookie.split(";", 1)[0];
+  assert.equal(
+    (await ctx.request("/admin", { headers: { Cookie } })).status,
+    200,
+  );
+  const signOut = await ctx.request("/admin/logout", {
+    method: "POST",
+    headers: { Cookie, Origin: ctx.url },
+  });
+  assert.equal(signOut.status, 303);
+  assert.match(signOut.headers.get("set-cookie"), /Max-Age=0/);
 });
 
 const person = await ctx.createPerson(login);

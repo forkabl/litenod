@@ -32,6 +32,17 @@ a{color:inherit}
 .brand{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:500;letter-spacing:-.02em;text-decoration:none}
 .brand svg{display:block;width:20px;height:20px}
 .host{overflow:hidden;color:var(--muted);font:12px var(--mono);text-overflow:ellipsis;white-space:nowrap}
+.bar-actions{display:flex;align-items:center;gap:16px;min-width:0}
+.bar-actions form{flex:none;margin:0}
+.login{max-width:360px;margin:32px auto 0}
+.login .actions button{width:100%}
+.connection-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.connection-heading h2,.connection-heading form{margin:0}
+.connection-result{padding:14px 16px;border:1px solid var(--line);background:var(--soft)}
+.connection-status{display:flex;align-items:center;gap:8px;margin-bottom:4px;color:var(--fg);font-weight:500}
+.connection-status::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.connection-status.connected::before{background:#15803d}
+.connection-status.failed::before{background:var(--danger)}
 main{max-width:640px;margin:0 auto;padding:32px 24px 64px}
 section+section{margin-top:40px}
 h1{margin:0 0 8px;font-size:20px;font-weight:500;letter-spacing:-.02em}
@@ -94,11 +105,12 @@ export function page(
   host: string,
   home: string | null,
   content: string,
+  headerActions = "",
 ): string {
   const brand = `${MARK}<span>Litenod</span>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)} | Litenod</title><style>${STYLE}</style></head>
-<body><header class="bar">${home === null ? `<span class="brand">${brand}</span>` : `<a class="brand" href="${escapeHtml(home)}">${brand}</a>`}<span class="host">${escapeHtml(host)}</span></header><main>${content}</main></body></html>`;
+<body><header class="bar">${home === null ? `<span class="brand">${brand}</span>` : `<a class="brand" href="${escapeHtml(home)}">${brand}</a>`}<div class="bar-actions"><span class="host">${escapeHtml(host)}</span>${headerActions}</div></header><main>${content}</main></body></html>`;
 }
 
 export const hostOf = (url: string): string => new URL(url).host;

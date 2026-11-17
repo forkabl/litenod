@@ -46,11 +46,15 @@ Set them as variables on the Worker in the Cloudflare dashboard or with `wrangle
 
 ## Give someone a link
 
-1. Open `https://<your-worker>/admin` and sign in with any user name and your `ADMIN_SECRET`.
+1. Open `https://<your-worker>/admin` and enter your `ADMIN_SECRET` on the sign-in page. No username is needed. You stay signed in for up to 12 hours; use **Sign out** to end the session in your browser.
 2. Enter their name and GitHub login, and click **Create link**.
 3. Send them the link privately. It is shown only once. Revoking it in the console stops their link and skill immediately.
 
 The console also lists recent requests, with each person's answers and the outcome.
+
+The **Connection** panel has a **Check now** button. It makes one read-only request for the connected GitHub account, through the configured proxy and tunnel when used. The latest result, response time, and check time are saved across page loads. Checks time out after five seconds, never follow redirects, and never post reviews. Results older than five minutes are marked as out of date; there is no automatic polling. A successful check confirms connectivity and GitHub sign-in, not permission to approve every repository. Connection results are visible only in the authenticated admin console.
+
+Configure either a direct GitHub token or a complete pair of Access service-token credentials with a separate proxy URL. Combining both credential types, using Access credentials without a proxy URL, and non-HTTPS endpoints (except loopback development) are rejected before sending credentials.
 
 ## Approve through your own machine (optional)
 
@@ -99,7 +103,7 @@ Your machine opens the tunnel outward to Cloudflare, so it needs no open inbound
 ## Security
 
 - **Link keys** are 128 random bits, shown once and stored only as SHA-256 hashes. The link's path is the key, so treat the link like a password. It appears in the person's browser history and in your Worker's request logs. If one leaks, revoke it and create a new one.
-- **The admin secret** is compared in constant time. Litenod does not rate-limit sign-in attempts, so use a long random secret. You can also put `/admin` behind Cloudflare Access.
+- **The admin secret** is compared in constant time. The console uses an HttpOnly, SameSite session cookie, with Secure and a host-only prefix on HTTPS. It contains a signed timestamp and random nonce, never the password. Sessions expire after 12 hours; rotating `ADMIN_SECRET` invalidates all sessions. Signing out clears this browser's cookie; a copied cookie remains valid until expiry or secret rotation. Form submissions, including sign-in and sign-out, require the same origin. Litenod does not rate-limit sign-in attempts, so use a long random secret. You can also put `/admin` behind Cloudflare Access.
 - **A link only works for its own pull requests.** Litenod reveals nothing about other people's pull requests, not even their title or author. It does tell a person whether a pull request exists that your token can see, without revealing anything else about it.
 - **Answers are posted as you.** Each answer is quoted, and @-mentions are broken so they cannot notify anyone in your name.
 - **Pages** send a strict Content Security Policy that allows no scripts or external resources, along with `no-store`, `noindex` and `frame-ancestors 'none'`. Form submissions must come from the same origin.

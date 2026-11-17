@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { type ConnectionCheck, checkConnection } from "./connection";
 import {
   type Answers,
   type ApprovalRecord,
@@ -37,6 +38,8 @@ const toRecord = (row: RequestRow): ApprovalRecord => ({
 // audit log of approval requests. Stores only SHA-256 of keys. Revoked people
 // stay in the table so their requests remain attributable.
 export class Ledger extends DurableObject<Env> {
+  private pendingConnectionCheck: Promise<ConnectionCheck> | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -78,6 +81,30 @@ export class Ledger extends DurableObject<Env> {
         }
       });
     });
+  }
+
+  async connection(): Promise<ConnectionCheck | null> {
+    return (
+      (await this.ctx.storage.get<ConnectionCheck>("connection-check")) ?? null
+    );
+  }
+
+  /** Concurrent clicks share one probe without blocking people or approvals. */
+  async checkConnection(): Promise<ConnectionCheck> {
+    if (this.pendingConnectionCheck) return this.pendingConnectionCheck;
+    const pending = this.runConnectionCheck();
+    this.pendingConnectionCheck = pending;
+    try {
+      return await pending;
+    } finally {
+      this.pendingConnectionCheck = null;
+    }
+  }
+
+  private async runConnectionCheck(): Promise<ConnectionCheck> {
+    const result = await checkConnection(this.env);
+    await this.ctx.storage.put("connection-check", result);
+    return result;
   }
 
   /** Resolves an active person from their link key. */

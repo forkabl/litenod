@@ -31,12 +31,28 @@ async function startLocal(github) {
   const dir = await mkdtemp(join(tmpdir(), "litenod-e2e-"));
   const adminSecret = randomBytes(24).toString("base64url");
   const envFile = join(dir, ".dev.vars");
+  const configuration = process.env.E2E_CONNECTION_CONFIG;
+  const proxy = process.env.E2E_PROXY === "1" || Boolean(configuration);
   await writeFile(
     envFile,
     [
       `ADMIN_SECRET=${adminSecret}`,
-      `GITHUB_TOKEN=${github.token}`,
-      `GITHUB_API_URL=${github.url}`,
+      ...(proxy
+        ? [
+            `CF_ACCESS_CLIENT_ID=${github.access.clientId}`,
+            ...(configuration === "partial-proxy"
+              ? []
+              : [`CF_ACCESS_CLIENT_SECRET=${github.access.clientSecret}`]),
+            ...(configuration === "mixed-credentials"
+              ? [`GITHUB_TOKEN=${github.token}`]
+              : []),
+          ]
+        : [`GITHUB_TOKEN=${github.token}`]),
+      ...(configuration === "missing-proxy-url"
+        ? []
+        : [
+            `GITHUB_API_URL=${configuration === "http-endpoint" ? "http://github.invalid" : github.url}`,
+          ]),
       "APPROVER_NAME=Arham",
       `MAX_CHANGED_LINES=${LIMITS.maxChangedLines}`,
       `BLOCKED_PATHS=${LIMITS.blockedPath}`,
@@ -67,6 +83,8 @@ async function startLocal(github) {
         ...process.env,
         ADMIN_SECRET: undefined,
         GITHUB_TOKEN: undefined,
+        CF_ACCESS_CLIENT_ID: undefined,
+        CF_ACCESS_CLIENT_SECRET: undefined,
         GITHUB_API_URL: undefined,
         APPROVER_NAME: undefined,
         MAX_CHANGED_LINES: undefined,
@@ -143,4 +161,38 @@ try {
   await github.stop();
 }
 console.log(`\n${ran - failed}/${ran} checks passed against ${target.url}`);
-process.exit(failed > 0 || ran === 0 ? 1 : 0);
+if (failed > 0 || ran === 0) process.exit(1);
+
+// A default run also verifies the deployed authentication mode and guards that
+// must reject bad configuration before any credential-bearing request is sent.
+if (!only && !process.env.E2E_PROXY && !process.env.E2E_CONNECTION_CONFIG) {
+  for (const extra of [
+    { E2E_PROXY: "1" },
+    { E2E_CONNECTION_CONFIG: "partial-proxy" },
+    { E2E_CONNECTION_CONFIG: "missing-proxy-url" },
+    { E2E_CONNECTION_CONFIG: "mixed-credentials" },
+    { E2E_CONNECTION_CONFIG: "http-endpoint" },
+  ]) {
+    const child = spawn(
+      process.execPath,
+      [
+        fileURLToPath(import.meta.url),
+        "--only",
+        extra.E2E_CONNECTION_CONFIG
+          ? "connection configuration:"
+          : "connection:",
+      ],
+      {
+        stdio: "inherit",
+        env: { ...process.env, ...extra },
+      },
+    );
+    child.on("error", (error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+    const code = await new Promise((resolve) => child.once("close", resolve));
+    if (code !== 0) process.exit(1);
+  }
+}
+process.exit(0);

@@ -11,6 +11,14 @@ const sha = () => randomBytes(20).toString("hex");
 
 export async function startGitHub() {
   const token = randomBytes(24).toString("base64url");
+  const access = {
+    clientId: randomBytes(12).toString("hex"),
+    clientSecret: randomBytes(24).toString("hex"),
+  };
+  const calls = [];
+  let userResponse = null;
+  let userGate = null;
+  let releaseUser = null;
   const pulls = new Map(); // "owner/repo#n" -> pull
   const ci = new Map(); // sha -> { runs, statuses }
   const reviews = new Map(); // "owner/repo#n" -> review[]
@@ -22,16 +30,38 @@ export async function startGitHub() {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body));
     };
-    if (req.headers.authorization !== `Bearer ${token}`)
+    if (
+      req.headers.authorization !== `Bearer ${token}` &&
+      !(
+        req.headers["cf-access-client-id"] === access.clientId &&
+        req.headers["cf-access-client-secret"] === access.clientSecret
+      )
+    )
       return send(401, { message: "Bad credentials" });
     const url = new URL(req.url, "http://github.test");
+    calls.push({ method: req.method, path: url.pathname });
     const page = Number(url.searchParams.get("page") ?? "1");
     const paged = (items) => (page === 1 ? items : []);
     let body = "";
     for await (const chunk of req) body += chunk;
 
-    if (req.method === "GET" && url.pathname === "/user")
+    if (req.method === "GET" && url.pathname === "/user") {
+      if (userGate) await userGate;
+      if (userResponse) {
+        if (userResponse.disconnect) return res.destroy();
+        if (userResponse.hang === "headers") return;
+        res.writeHead(userResponse.status ?? 200, {
+          "Content-Type": "application/json",
+          ...userResponse.headers,
+        });
+        if (userResponse.hang === "body") {
+          res.write('{"login":');
+          return;
+        }
+        return res.end(userResponse.body ?? JSON.stringify({ login: VIEWER }));
+      }
       return send(200, { login: VIEWER });
+    }
     let match = url.pathname.match(
       /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/files|\/reviews)?$/,
     );
@@ -91,6 +121,21 @@ export async function startGitHub() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     token,
+    access,
+    calls,
+    setUserResponse(value) {
+      userResponse = value;
+    },
+    holdUser() {
+      userGate = new Promise((resolve) => {
+        releaseUser = resolve;
+      });
+    },
+    releaseUser() {
+      releaseUser?.();
+      userGate = null;
+      releaseUser = null;
+    },
 
     /** Adds an open pull request with green CI in a fresh repository. */
     addPull(author, overrides = {}) {
