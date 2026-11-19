@@ -80,7 +80,6 @@ export const checks = [
           iss: team,
           iat: now,
           exp: now + 60,
-          sub: "",
           common_name: "client.access",
         };
         const valid = jwt(access, claims);
@@ -96,7 +95,13 @@ export const checks = [
         assert.equal(
           (await call(pull)).status,
           200,
-          "the approver's token is added",
+          "the approver's token is added for a service token with no subject",
+        );
+        assert.equal(
+          (await call(pull, { token: jwt(access, { ...claims, sub: "" }) }))
+            .status,
+          200,
+          "a service token with an empty subject still works",
         );
         assert.equal(
           (await call(`${pull}/reviews?per_page=100&page=1`)).status,
