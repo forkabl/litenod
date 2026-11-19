@@ -111,7 +111,7 @@ async function authorized(token) {
       claims.exp > now - 30 &&
       (claims.nbf === undefined || claims.nbf < now + 30) &&
       claims.type === "app" &&
-      claims.sub === "" &&
+      (claims.sub === undefined || claims.sub === "") &&
       claims.common_name === clientId
     );
   } catch {
