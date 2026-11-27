@@ -75,7 +75,7 @@ async function machine() {
     helper: (...args) =>
       run(
         "/bin/sh",
-        [join(home, ".claude/skills/arham-approval/litenod.sh"), ...args],
+        [join(home, ".claude/skills/ada-approval/litenod.sh"), ...args],
         env,
       ),
   };
@@ -95,20 +95,20 @@ export const checks = [
 
         const result = await box.install(ctx.url, key);
         assert.equal(result.code, 0, result.stderr);
-        assert.match(result.stdout, /arham-approval skill for Claude Code/);
-        assert.match(result.stdout, /arham-approval skill for Codex/);
+        assert.match(result.stdout, /ada-approval skill for Claude Code/);
+        assert.match(result.stdout, /ada-approval skill for Codex/);
 
-        const config = join(box.home, ".config/litenod/arham-approval.key");
+        const config = join(box.home, ".config/litenod/ada-approval.key");
         assert.equal((await stat(config)).mode & 0o777, 0o600);
         assert.equal(
           await readFile(config, "utf8"),
           `Authorization: Bearer ${key}\n`,
         );
         for (const root of [".claude/skills", ".agents/skills"]) {
-          const dir = join(box.home, root, "arham-approval");
+          const dir = join(box.home, root, "ada-approval");
           const skill = await readFile(join(dir, "SKILL.md"), "utf8");
-          assert.match(skill, /^---\nname: arham-approval\n/);
-          assert.match(skill, /get this approved by Arham/);
+          assert.match(skill, /^---\nname: ada-approval\n/);
+          assert.match(skill, /get this approved by Ada/);
           const helper = await readFile(join(dir, "litenod.sh"), "utf8");
           assert.ok(
             !skill.includes(key) && !helper.includes(key),

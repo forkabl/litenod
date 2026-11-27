@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
-export const VIEWER = "arham-e2e";
+export const VIEWER = "ada-e2e";
 
 const sha = () => randomBytes(20).toString("hex");
 

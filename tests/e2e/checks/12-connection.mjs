@@ -48,7 +48,7 @@ export const checks = [
       assert.equal(result.headers.get("cache-control"), "no-store");
       const body = await panel(ctx, Cookie);
       assert.match(body, /Last check passed/);
-      assert.match(body, /Connected as @arham-e2e/);
+      assert.match(body, /Connected as @ada-e2e/);
       assert.match(body, /<time datetime="[^"]+"/);
       assert.match(body, /\d[\d,]* ms/);
       assert.ok(!body.includes(ctx.github.token));
@@ -93,7 +93,7 @@ export const checks = [
           {
             status: 200,
             body: JSON.stringify({
-              login: "arham-e2e",
+              login: "ada-e2e",
               padding: "a".repeat(40 * 1024),
             }),
           },
