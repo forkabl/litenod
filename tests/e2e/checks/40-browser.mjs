@@ -73,7 +73,7 @@ export const checks = [
         );
         assert.match(
           await page.locator("#connection").textContent(),
-          /arham-e2e/,
+          /ada-e2e/,
         );
         await screenshot(page, "connection-passed");
         await page.reload();

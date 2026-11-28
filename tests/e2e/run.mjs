@@ -53,7 +53,7 @@ async function startLocal(github) {
         : [
             `GITHUB_API_URL=${configuration === "http-endpoint" ? "http://github.invalid" : github.url}`,
           ]),
-      "APPROVER_NAME=Arham",
+      "APPROVER_NAME=Ada",
       `MAX_CHANGED_LINES=${LIMITS.maxChangedLines}`,
       `BLOCKED_PATHS=${LIMITS.blockedPath}`,
       "",
